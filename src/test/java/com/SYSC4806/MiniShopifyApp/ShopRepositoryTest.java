@@ -8,8 +8,12 @@ import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -66,5 +70,30 @@ class ShopRepositoryTest {
                 foundShop.getTags());
         assertEquals(merchant.getId(),
                 foundShop.getMerchant().getId());
+    }
+
+    @Test
+    void findByQPagesAndSorts() {
+        for (int i = 1; i <= 12; i++)
+            shopRepository.save(new Shop(String.format("Pg Shop %02d", i), "d", new HashSet<>(), null));
+
+        Page<Shop> first = shopRepository.findByQ("pg shop", PageRequest.of(0, 9, Sort.by("name")));
+        Page<Shop> second = shopRepository.findByQ("pg shop", PageRequest.of(1, 9, Sort.by("name")));
+        Page<Shop> desc = shopRepository.findByQ("pg shop", PageRequest.of(0, 9, Sort.by("name").descending()));
+
+        assertEquals(12, first.getTotalElements());
+        assertEquals(9, first.getContent().size());
+        assertEquals(3, second.getContent().size());
+        assertEquals("Pg Shop 12", desc.getContent().get(0).getName());
+    }
+
+    @Test
+    void findByQCountsShopWithTwoMatchingTagsOnce() {
+        shopRepository.save(new Shop("Dup", "d", new HashSet<>(Set.of("tech", "techno")), null));
+
+        Page<Shop> result = shopRepository.findByQ("tech", PageRequest.of(0, 9));
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals(1, result.getContent().size());
     }
 }
