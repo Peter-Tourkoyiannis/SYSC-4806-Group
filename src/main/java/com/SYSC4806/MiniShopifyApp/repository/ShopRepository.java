@@ -1,5 +1,7 @@
 package com.SYSC4806.MiniShopifyApp.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.SYSC4806.MiniShopifyApp.model.Shop;
@@ -14,8 +16,8 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
     @Query("""
         select distinct s from Shop s left join s.tags t where
                 lower(s.name) like lower(concat('%', :q, '%')) or
-                lower(t) like lower(concat('%', :q, '%')) order by s.name""")
-    List<Shop> findByQ(String q);
+                lower(t) like lower(concat('%', :q, '%'))""")
+    Page<Shop> findByQ(String q, Pageable pageable);
 
     List<Shop> findByMerchant_NameIgnoreCase(String merchantName);
 }
