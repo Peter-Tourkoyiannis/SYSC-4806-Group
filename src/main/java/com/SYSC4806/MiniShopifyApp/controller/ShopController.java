@@ -4,6 +4,8 @@ import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -27,15 +29,24 @@ public class ShopController {
     }
 
     @GetMapping("/shops")
-    public String listShops(@RequestParam(required = false) String q, Model model) {
-        List<Shop> shops;
-        if (q == null)
-            shops = shopRepository.findAll(Sort.by("name"));
-        else
-            shops = shopRepository.findByQ(q.trim());
+    public String listShops(@RequestParam(defaultValue = "") String q,
+                            @RequestParam(defaultValue = "0") int page,
+                            @RequestParam (defaultValue = "name-asc") String sort,
+                            Model model) {
+
+        Sort order = switch (sort){
+            case "name-desc" -> Sort.by("name").descending();
+            case "latest" -> Sort.by("id").descending();
+            case "oldest" -> Sort.by("id").ascending();
+            default -> Sort.by("name").ascending();
+        };
+
+        Page<Shop> shops = shopRepository.findByQ(q.trim(),
+                PageRequest.of(Math.max(page, 0), 9, order));
 
         model.addAttribute("shops", shops);
-        model.addAttribute("q", q == null ? "" : q.trim());
+        model.addAttribute("q", q.trim());
+        model.addAttribute("sort", sort);
         return "shops";
     }
 

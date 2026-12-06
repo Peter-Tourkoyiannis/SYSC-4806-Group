@@ -20,12 +20,18 @@
     <form th:action="@{/shops}" method="get" class="d-flex gap-2 mb-4">
         <input type="search" name="q" th:value="${q}" class="form-control"
                placeholder="Search by shop name or category (e.g. electronics)" aria-label="Search shops">
+        <select name="sort" class="form-select w-auto" aria-label="Sort shops" onchange="this.form.submit()">
+            <option value="name-asc" th:selected="${sort == 'name-asc'}">Name A – Z</option>
+            <option value="name-desc" th:selected="${sort == 'name-desc'}">Name Z – A</option>
+            <option value="latest" th:selected="${sort == 'latest'}">Latest</option>
+            <option value="oldest" th:selected="${sort == 'oldest'}">Oldest</option>
+        </select>
         <button type="submit" class="btn btn-primary">Search</button>
         <a th:if="${!q.isEmpty()}" th:href="@{/shops}" class="btn btn-outline-secondary">Clear</a>
     </form>
 
     <p th:if="${!q.isEmpty()}" class="text-muted">
-        <span th:text="${shops.size()}">0</span> result(s) for "<span th:text="${q}">q</span>"
+        <span th:text="${shops.totalElements}">0</span> result(s) for "<span th:text="${q}">q</span>"
     </p>
 
     <div th:if="${shops.isEmpty()}" class="alert alert-light">
@@ -46,6 +52,20 @@
             </div>
         </div>
     </div>
+    <nav th:if="${shops.totalPages > 1}" aria-label="Shop pages">
+        <ul class="pagination justify-content-center">
+            <li class="page-item" th:classappend="${shops.first} ? 'disabled'">
+                <a class="page-link" th:href="@{/shops(q=${q},sort=${sort},page=${shops.number - 1})}">Previous</a>
+            </li>
+            <li class="page-item" th:each="i : ${#numbers.sequence(0, shops.totalPages - 1)}"
+                th:classappend="${i == shops.number} ? 'active'">
+                <a class="page-link" th:href="@{/shops(q=${q},sort=${sort},page=${i})}" th:text="${i + 1}">1</a>
+            </li>
+            <li class="page-item" th:classappend="${shops.last} ? 'disabled'">
+                <a class="page-link" th:href="@{/shops(q=${q},sort=${sort},page=${shops.number + 1})}">Next</a>
+            </li>
+        </ul>
+    </nav>
 </main>
 </body>
 </html>
