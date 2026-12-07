@@ -1,8 +1,11 @@
 package com.SYSC4806.MiniShopifyApp.controller;
 
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
+import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
+import com.SYSC4806.MiniShopifyApp.repository.OrderItemRepository;
 import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
+import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -28,10 +32,17 @@ import java.util.stream.Collectors;
 public class MerchantShopController {
 
     private final MerchantRepository merchantRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final ProductRepository productRepository;
     private final ShopRepository shopRepository;
 
-    public MerchantShopController(MerchantRepository merchantRepository, ShopRepository shopRepository) {
+    public MerchantShopController(MerchantRepository merchantRepository,
+                                  OrderItemRepository orderItemRepository,
+                                  ProductRepository productRepository,
+                                  ShopRepository shopRepository) {
         this.merchantRepository = merchantRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.productRepository = productRepository;
         this.shopRepository = shopRepository;
     }
 
@@ -117,6 +128,21 @@ public class MerchantShopController {
         shop.setTags(parseTags(form.getTagsString()));
         shopRepository.save(shop);
         return "redirect:/merchant/shops/" + shopId + "/dashboard";
+    }
+
+    @PostMapping("/shops/{shopId}/delete")
+    public String deleteShop(@PathVariable Long shopId,
+                             Authentication authentication,
+                             RedirectAttributes redirectAttributes) {
+        Shop shop = findOwnedShop(shopId, authentication);
+        if (orderItemRepository.existsByProduct_Shop_Id(shopId)) {
+            redirectAttributes.addFlashAttribute("shopError",
+                    "This shop can't be deleted because it has products in customer order history.");
+            return "redirect:/merchant/shops/" + shopId + "/dashboard";
+        }
+        productRepository.deleteAll(productRepository.findByShop_Id(shopId));
+        shopRepository.delete(shop);
+        return "redirect:/merchant/home";
     }
 
     private Set<String> parseTags(String tagsString) {

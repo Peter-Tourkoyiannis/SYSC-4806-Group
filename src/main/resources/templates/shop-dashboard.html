@@ -8,6 +8,10 @@
     <div class="mb-4">
         <div class="d-flex justify-content-end gap-2 mb-3">
             <a th:href="@{/shops/{id}(id=${shop.id})}" class="btn btn-outline-primary">View as customer</a>
+            <form th:action="@{/merchant/shops/{id}/delete(id=${shop.id})}" method="post"
+                  onsubmit="return confirm('Delete this shop and all of its products? This cannot be undone.');">
+                <button type="submit" class="btn btn-outline-danger">Delete shop</button>
+            </form>
             <a th:href="@{/}" class="btn btn-outline-dark">Home</a>
         </div>
         <h1 th:text="${shop.name}">Shop Name</h1>
@@ -19,6 +23,7 @@
 
     <hr>
 
+    <div th:if="${shopError != null}" class="alert alert-danger" role="alert" th:text="${shopError}"></div>
     <h3>Add Product to Inventory</h3>
     <div th:if="${productError != null}" class="alert alert-danger" role="alert" th:text="${productError}"></div>
     <form th:action="@{/merchant/shops/{id}/products(id=${shop.id})}" method="post" enctype="multipart/form-data" class="row g-3 mt-2">
