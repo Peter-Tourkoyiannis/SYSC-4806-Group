@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Access restricted - Mini-Shopify</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            align-items: center;
+            background: #f3f5f8;
+            color: #253044;
+            display: flex;
+            font-family: system-ui, sans-serif;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        main { text-align: center; }
+        dialog {
+            border: 0;
+            border-radius: 12px;
+            box-shadow: 0 16px 48px #17203340;
+            color: inherit;
+            max-width: 420px;
+            padding: 28px;
+            width: calc(100% - 48px);
+        }
+        dialog::backdrop { background: #17203380; }
+        .actions { display: flex; gap: 12px; justify-content: center; margin-top: 24px; }
+        .button {
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            display: inline-block;
+            font: inherit;
+            padding: 10px 18px;
+            text-decoration: none;
+        }
+        .retry { background: #1769aa; color: white; }
+        .close { background: #e8ebf0; color: inherit; }
+    </style>
+</head>
+<body>
+<main>
+    <dialog id="accessDeniedDialog" open aria-labelledby="dialogTitle">
+        <h1 id="dialogTitle">Access restricted</h1>
+        <p th:if="${accessDeniedMessage != null}" th:text="${accessDeniedMessage}">
+            We couldn't verify this request.
+        </p>
+        <p th:if="${accessDeniedMessage == null and requiredRole == 'SHOP OWNER'}">
+            You're signed in as <strong th:text="${currentRole}">MERCHANT</strong>,
+            but you're not the owner of this shop.
+        </p>
+        <p th:if="${accessDeniedMessage == null and requiredRole != 'SHOP OWNER'}">
+            You're not permitted to access this because you're
+            <strong th:text="${currentRole}">CUSTOMER</strong>, not
+            <strong th:text="${requiredRole}">MERCHANT</strong>.
+        </p>
+        <div class="actions">
+            <a class="button retry" th:href="${retryPath}">Retry!</a>
+            <form method="dialog">
+                <button class="button close" type="submit">Close</button>
+            </form>
+        </div>
+    </dialog>
+    <p>The popup is closed. <a th:href="@{/}">Return to the home page</a>.</p>
+</main>
+<script>
+    const dialog = document.getElementById("accessDeniedDialog");
+    if (dialog && dialog.open) {
+        dialog.close();
+        dialog.showModal();
+    }
+</script>
+</body>
+</html>

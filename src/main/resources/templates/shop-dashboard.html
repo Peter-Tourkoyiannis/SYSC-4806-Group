@@ -20,6 +20,7 @@
     <hr>
 
     <h3>Add Product to Inventory</h3>
+    <div th:if="${productError != null}" class="alert alert-danger" role="alert" th:text="${productError}"></div>
     <form th:action="@{/merchant/shops/{id}/products(id=${shop.id})}" method="post" enctype="multipart/form-data" class="row g-3 mt-2">
         <div class="col-md-6">
             <label class="form-label">Product Name</label>

@@ -18,6 +18,7 @@ import java.util.Set;
 import org.springframework.ui.Model;
 import org.springframework.dao.OptimisticLockingFailureException;
 import java.util.Objects;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 
@@ -36,14 +37,20 @@ public class ProductController {
     }
 
     @PostMapping("/shops/{shopId}/products")
-    public String addProduct(@PathVariable Long shopId, @RequestParam String name, @RequestParam String description, @RequestParam double price, @RequestParam int inventory, @RequestParam("image") MultipartFile file) throws IOException {
+    public String addProduct(@PathVariable Long shopId, @RequestParam String name, @RequestParam String description, @RequestParam double price, @RequestParam int inventory, @RequestParam("image") MultipartFile file, RedirectAttributes redirectAttributes) throws IOException {
 
         validateProduct(name, description, price, inventory);
 
         Shop shop = shopRepository.findById(shopId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop not found"));
+        String productName = name.trim();
+        if (productRepository.existsByShop_IdAndNameIgnoreCase(shopId, productName)) {
+            redirectAttributes.addFlashAttribute("productError",
+                    "This shop already has a product with that name.");
+            return redirectToDashboard(shopId);
+        }
 
         Product product = new Product();
-        product.setName(name);
+        product.setName(productName);
         product.setDescription(description);
         product.setPrice(price);
         product.setInventory(inventory);
@@ -89,14 +96,20 @@ public class ProductController {
     }
 
     @PostMapping("/products/{id}/edit")
-    public String editProduct(@PathVariable Long id, @RequestParam String name, @RequestParam String description, @RequestParam double price, @RequestParam int inventory, @RequestParam Long version, @RequestParam(value = "image", required = false) MultipartFile file) throws IOException {
+    public String editProduct(@PathVariable Long id, @RequestParam String name, @RequestParam String description, @RequestParam double price, @RequestParam int inventory, @RequestParam Long version, @RequestParam(value = "image", required = false) MultipartFile file, RedirectAttributes redirectAttributes) throws IOException {
 
         validateProduct(name, description, price, inventory);
         Product product = findProduct(id);
         validateVersion(product, version);
         Long shopId = product.getShop().getId();
+        String productName = name.trim();
+        if (productRepository.existsByShop_IdAndNameIgnoreCaseAndIdNot(shopId, productName, id)) {
+            redirectAttributes.addFlashAttribute("productError",
+                    "This shop already has a product with that name.");
+            return redirectToDashboard(shopId);
+        }
 
-        product.setName(name);
+        product.setName(productName);
         product.setDescription(description);
         product.setPrice(price);
         product.setInventory(inventory);

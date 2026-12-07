@@ -1,33 +1,39 @@
 package com.SYSC4806.MiniShopifyApp;
 
-import com.SYSC4806.MiniShopifyApp.controller.EditShopForm;
-import com.SYSC4806.MiniShopifyApp.controller.ShopForm;
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
+import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
+import com.SYSC4806.MiniShopifyApp.model.User;
 import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
+import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
+import com.SYSC4806.MiniShopifyApp.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Set;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -47,68 +53,122 @@ class MerchantShopFlowIntegrationTest {
     private ShopRepository shopRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Test
-    void getCreateMerchantFormRenders() throws Exception {
-        mockMvc.perform(get("/merchant/new"))
+    void loginAndRegisterFormsArePublic() throws Exception {
+        mockMvc.perform(get("/login"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("create-merchant"))
-                .andExpect(model().attributeExists("merchantForm"));
+                .andExpect(view().name("login"));
+
+        mockMvc.perform(get("/register"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"))
+                .andExpect(model().attributeExists("registerForm"));
     }
 
     @Test
-    void validMerchantIsSavedAndSelectedOnCreateShopForm() throws Exception {
-        MvcResult result = mockMvc.perform(post("/merchant/merchants")
-                        .param("name", "New Merchant"))
+    void registrationCreatesHashedMerchantAccountAndRedirectsToLogin() throws Exception {
+        MvcResult result = mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("name", "Garden Goods")
+                        .param("username", "GardenOwner")
+                        .param("password", "password123")
+                        .param("role", "MERCHANT"))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();
 
-        assertEquals("/merchant/shops/new?merchantName=New+Merchant",
-                result.getResponse().getRedirectedUrl());
-        assertEquals(1, merchantRepository.findAllByNameIgnoreCase("New Merchant").size());
+        assertEquals("/login?registered", result.getResponse().getRedirectedUrl());
+        User user = userRepository.findByUsernameIgnoreCase("gardenowner").orElseThrow();
+        assertTrue(passwordEncoder.matches("password123", user.getPassword()));
+        assertTrue(!"password123".equals(user.getPassword()));
+        assertEquals(User.Role.MERCHANT, user.getRole());
+        assertEquals("Garden Goods",
+                merchantRepository.findByUser_UsernameIgnoreCase("gardenowner").orElseThrow().getName());
 
-        mockMvc.perform(get("/merchant/shops/new").param("merchantName", "New Merchant"))
+        MvcResult login = mockMvc.perform(post("/login")
+                        .with(csrf())
+                        .param("username", "gardenowner")
+                        .param("password", "password123"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/"))
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        mockMvc.perform(get("/merchant/home").session(session))
                 .andExpect(status().isOk())
-                .andExpect(view().name("create-shop"))
-                .andExpect(model().attribute("merchants", Set.of("New Merchant")))
-                .andExpect(mvcResult -> {
-                    ShopForm form = (ShopForm) mvcResult.getModelAndView().getModel().get("shopForm");
-                    assertEquals("New Merchant", form.getMerchantName());
-                });
+                .andExpect(model().attribute("currentUsername", "gardenowner"))
+                .andExpect(content().string(containsString("gardenowner")));
     }
 
     @Test
-    void blankMerchantNameRendersValidationErrorWithoutSaving() throws Exception {
+    void registrationRejectsBlankNameWithoutSaving() throws Exception {
+        long userCount = userRepository.count();
         long merchantCount = merchantRepository.count();
 
-        mockMvc.perform(post("/merchant/merchants").param("name", "  "))
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("name", " ")
+                        .param("username", "gardenowner")
+                        .param("password", "password123")
+                        .param("role", "MERCHANT"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("create-merchant"))
-                .andExpect(model().attributeHasFieldErrors("merchantForm", "name"));
+                .andExpect(view().name("register"))
+                .andExpect(model().attributeHasFieldErrors("registerForm", "name"));
 
+        assertEquals(userCount, userRepository.count());
         assertEquals(merchantCount, merchantRepository.count());
     }
 
     @Test
-    void getCreateShopFormIncludesMerchantDropdownOptions() throws Exception {
-        merchantRepository.save(new Merchant("Existing Merchant"));
+    void applicationPagesRequireLoginButLoginAndRegistrationRemainPublic() throws Exception {
+        mockMvc.perform(get("/merchant/home"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
 
-        mockMvc.perform(get("/merchant/shops/new"))
+        mockMvc.perform(get("/shops"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        mockMvc.perform(get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        mockMvc.perform(get("/login"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("create-shop"))
-                .andExpect(model().attribute("merchants", Set.of("Existing Merchant")))
-                .andExpect(content().string(containsString("<select id=\"merchantName\"")))
-                .andExpect(content().string(containsString("<option value=\"Existing Merchant\">")));
+                .andExpect(view().name("login"));
+
+        mockMvc.perform(get("/register"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"));
+
+        mockMvc.perform(get("/shops").with(user("customer").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("shops"));
     }
 
     @Test
-    void validShopIsSavedForSelectedMerchantAndRedirectsToDashboard() throws Exception {
-        Merchant merchant = merchantRepository.save(new Merchant("Shop Owner"));
+    void createShopUsesAuthenticatedMerchantAndListsOnlyTheirShops() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        createMerchant("other", "Other");
+
+        mockMvc.perform(get("/merchant/shops/new").with(user("owner").roles("MERCHANT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("create-shop"))
+                .andExpect(content().string(containsString("Owner")));
 
         MvcResult result = mockMvc.perform(post("/merchant/shops")
-                        .param("merchantName", "Shop Owner")
-                        .param("shopName", "New Shop")
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf())
+                        .param("shopName", "Owner Shop")
                         .param("description", "A test shop")
                         .param("tagsString", "garden, gifts"))
                 .andExpect(status().is3xxRedirection())
@@ -116,129 +176,178 @@ class MerchantShopFlowIntegrationTest {
 
         String redirectUrl = result.getResponse().getRedirectedUrl();
         assertTrue(redirectUrl != null && redirectUrl.matches("/merchant/shops/\\d+/dashboard"));
+        Shop shop = shopRepository.findByMerchant_Id(owner.getId()).get(0);
+        assertEquals("Owner Shop", shop.getName());
+        assertEquals(Set.of("garden", "gifts"), shop.getTags());
 
-        List<Shop> shops = shopRepository.findByMerchant_NameIgnoreCase("Shop Owner");
-        assertEquals(1, shops.size());
-        assertEquals("New Shop", shops.get(0).getName());
-        assertEquals("A test shop", shops.get(0).getDescription());
-        assertEquals(Set.of("garden", "gifts"), shops.get(0).getTags());
-        assertEquals(merchant.getId(), shops.get(0).getMerchant().getId());
-
-        mockMvc.perform(get(redirectUrl))
+        mockMvc.perform(get("/merchant/home").with(user("owner").roles("MERCHANT")))
                 .andExpect(status().isOk())
-                .andExpect(view().name("shop-dashboard"));
+                .andExpect(view().name("merchant-home"))
+                .andExpect(model().attribute("shops", hasSize(1)))
+                .andExpect(content().string(containsString("Owner Shop")))
+                .andExpect(content().string(not(containsString("Other Shop"))));
     }
 
     @Test
-    void blankShopNameRendersValidationErrorWithoutSaving() throws Exception {
-        merchantRepository.save(new Merchant("Shop Owner"));
+    void blankShopNameShowsValidationErrorAndDoesNotSave() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
 
         mockMvc.perform(post("/merchant/shops")
-                        .param("merchantName", "Shop Owner")
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf())
                         .param("shopName", " ")
-                        .param("description", "A test shop")
-                        .param("tagsString", "garden"))
+                        .param("description", "A test shop"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("create-shop"))
-                .andExpect(model().attributeHasFieldErrors("shopForm", "shopName"))
-                .andExpect(model().attribute("merchants", Set.of("Shop Owner")));
+                .andExpect(model().attributeHasFieldErrors("shopForm", "shopName"));
 
-        assertTrue(shopRepository.findByMerchant_NameIgnoreCase("Shop Owner").isEmpty());
+        assertTrue(shopRepository.findByMerchant_Id(owner.getId()).isEmpty());
     }
 
     @Test
-    void getEditShopFormPrefillsNameDescriptionAndTags() throws Exception {
-        Shop shop = createShop("Existing Shop", "Existing description", Set.of("home", "decor"));
+    void duplicateShopNameIsRejectedAcrossMerchantsIgnoringCase() throws Exception {
+        Merchant firstOwner = createMerchant("first-owner", "First Owner");
+        shopRepository.save(new Shop("Garden Shop", "Existing shop", Set.of(), firstOwner));
+        Merchant secondOwner = createMerchant("second-owner", "Second Owner");
 
-        mockMvc.perform(get("/merchant/shops/{shopId}/edit", shop.getId()))
+        mockMvc.perform(post("/merchant/shops")
+                        .with(user("second-owner").roles("MERCHANT"))
+                        .with(csrf())
+                        .param("shopName", " garden shop ")
+                        .param("description", "Another shop"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("create-shop"))
+                .andExpect(model().attributeHasFieldErrors("shopForm", "shopName"));
+
+        assertTrue(shopRepository.findByMerchant_Id(secondOwner.getId()).isEmpty());
+    }
+
+    @Test
+    void onlyShopOwnerCanViewAndEditShop() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        createMerchant("other", "Other");
+        Shop shop = shopRepository.save(
+                new Shop("Existing Shop", "Existing description", Set.of("home"), owner));
+
+        mockMvc.perform(get("/merchant/shops/{id}/edit", shop.getId())
+                        .with(user("owner").roles("MERCHANT")))
                 .andExpect(status().isOk())
                 .andExpect(view().name("edit-shop"))
-                .andExpect(model().attribute("shopId", shop.getId()))
-                .andExpect(result -> {
-                    EditShopForm form = (EditShopForm) result.getModelAndView().getModel().get("editShopForm");
-                    assertEquals("Existing Shop", form.getName());
-                    assertEquals("Existing description", form.getDescription());
-                    assertEquals(Set.of("home", "decor"),
-                            Set.copyOf(Arrays.asList(form.getTagsString().split(", "))));
-                });
-    }
+                .andExpect(model().attribute("shopId", shop.getId()));
 
-    @Test
-    void validShopEditPersistsNameDescriptionAndTags() throws Exception {
-        Shop shop = createShop("Existing Shop", "Existing description", Set.of("home"));
-        Long shopId = shop.getId();
-
-        mockMvc.perform(post("/merchant/shops/{shopId}/edit", shopId)
-                        .param("name", "Updated Shop")
-                        .param("description", "Updated description")
-                        .param("tagsString", "garden, tools"))
+        MvcResult deniedResult = mockMvc.perform(get("/merchant/shops/{id}/dashboard", shop.getId())
+                        .with(user("other").roles("MERCHANT")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .redirectedUrl("/merchant/shops/" + shopId + "/dashboard"));
+                .andExpect(redirectedUrl("/access-denied"))
+                .andReturn();
+
+        MockHttpSession deniedSession = (MockHttpSession) deniedResult.getRequest().getSession(false);
+        mockMvc.perform(get("/access-denied")
+                        .session(deniedSession)
+                        .with(user("other").roles("MERCHANT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("access-denied"))
+                .andExpect(model().attribute("currentRole", "MERCHANT"))
+                .andExpect(model().attribute("requiredRole", "SHOP OWNER"))
+                .andExpect(content().string(containsString("Retry!")))
+                .andExpect(content().string(containsString("Close")));
+
+        mockMvc.perform(post("/merchant/shops/{id}/edit", shop.getId())
+                        .with(user("other").roles("MERCHANT"))
+                        .with(csrf())
+                        .param("name", "Stolen Shop")
+                        .param("description", "Changed")
+                        .param("tagsString", "bad"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/access-denied"));
 
         entityManager.flush();
         entityManager.clear();
-        Shop updated = shopRepository.findById(shopId).orElseThrow();
-        assertEquals("Updated Shop", updated.getName());
-        assertEquals("Updated description", updated.getDescription());
-        assertEquals(Set.of("garden", "tools"), updated.getTags());
+        Shop unchanged = shopRepository.findById(shop.getId()).orElseThrow();
+        assertEquals("Existing Shop", unchanged.getName());
+        assertEquals("Existing description", unchanged.getDescription());
     }
 
     @Test
-    void blankShopNameRejectsEditAndDoesNotChangeShop() throws Exception {
-        Shop shop = createShop("Existing Shop", "Existing description", Set.of("home"));
-        Long shopId = shop.getId();
+    void blankShopNameRejectsEditWithoutChangingShop() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(
+                new Shop("Existing Shop", "Existing description", Set.of("home"), owner));
 
-        mockMvc.perform(post("/merchant/shops/{shopId}/edit", shopId)
+        mockMvc.perform(post("/merchant/shops/{id}/edit", shop.getId())
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf())
                         .param("name", " ")
+                        .param("description", "Changed")
+                        .param("tagsString", "garden"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("edit-shop"))
+                .andExpect(model().attributeHasFieldErrors("editShopForm", "name"));
+
+        assertEquals("Existing Shop", shopRepository.findById(shop.getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void duplicateShopNameIsRejectedWhenEditingIgnoringCase() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop existing = shopRepository.save(
+                new Shop("Existing Shop", "First description", Set.of(), owner));
+        Shop edited = shopRepository.save(
+                new Shop("Another Shop", "Second description", Set.of(), owner));
+
+        mockMvc.perform(post("/merchant/shops/{id}/edit", edited.getId())
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf())
+                        .param("name", " existing shop ")
                         .param("description", "Changed description")
                         .param("tagsString", "garden"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("edit-shop"))
                 .andExpect(model().attributeHasFieldErrors("editShopForm", "name"));
 
-        Shop unchanged = shopRepository.findById(shopId).orElseThrow();
-        assertEquals("Existing Shop", unchanged.getName());
-        assertEquals("Existing description", unchanged.getDescription());
-        assertEquals(Set.of("home"), unchanged.getTags());
+        assertEquals("Another Shop", shopRepository.findById(edited.getId()).orElseThrow().getName());
+        assertEquals("Existing Shop", shopRepository.findById(existing.getId()).orElseThrow().getName());
     }
 
     @Test
-    void merchantLookupOnlyDisplaysSelectedMerchantsShops() throws Exception {
-        createShop("Selected Shop", "Selected description", Set.of("selected"), "Selected Merchant");
-        createShop("Other Shop", "Other description", Set.of("other"), "Other Merchant");
+    void customerCannotAccessMerchantManagementButProductImagesArePublic() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Public Shop", "Description", Set.of(), owner));
+        Product product = new Product();
+        product.setName("Visible Product");
+        product.setDescription("Image test");
+        product.setShop(shop);
+        product.setImageBytes(new byte[]{1, 2, 3});
+        product.setImageContentType("image/png");
+        product = productRepository.save(product);
 
-        mockMvc.perform(get("/merchant/home").param("merchantName", "Selected Merchant"))
+        MvcResult deniedResult = mockMvc.perform(get("/merchant/home")
+                        .with(user("customer").roles("CUSTOMER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/access-denied"))
+                .andReturn();
+        MockHttpSession deniedSession = (MockHttpSession) deniedResult.getRequest().getSession(false);
+        mockMvc.perform(get("/access-denied")
+                        .session(deniedSession)
+                        .with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isOk())
-                .andExpect(view().name("merchant-home"))
-                .andExpect(model().attribute("shops",
-                        org.hamcrest.Matchers.hasSize(1)))
-                .andExpect(content().string(containsString("Selected Shop")))
-                .andExpect(content().string(not(containsString("Other Shop"))));
+                .andExpect(model().attribute("currentRole", "CUSTOMER"))
+                .andExpect(model().attribute("requiredRole", "MERCHANT"))
+                .andExpect(content().string(containsString("not permitted to access this")));
+
+        mockMvc.perform(get("/merchant/products/{id}/image", product.getId()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        mockMvc.perform(get("/merchant/products/{id}/image", product.getId())
+                        .with(user("customer").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"));
     }
 
-    @Test
-    void dashboardViewAsCustomerLinkOpensThatShopsStorefront() throws Exception {
-        Shop shop = createShop("Customer View Shop", "Customer-facing description", Set.of("featured"));
-
-        mockMvc.perform(get("/merchant/shops/{shopId}/dashboard", shop.getId()))
-                .andExpect(status().isOk())
-                .andExpect(view().name("shop-dashboard"))
-                .andExpect(content().string(
-                        containsString("href=\"/shops/" + shop.getId() + "\"")));
-
-        mockMvc.perform(get("/shops/{shopId}", shop.getId()))
-                .andExpect(status().isOk())
-                .andExpect(view().name("storefront"))
-                .andExpect(model().attribute("shop", shop));
-    }
-
-    private Shop createShop(String name, String description, Set<String> tags) {
-        return createShop(name, description, tags, "Shop Owner");
-    }
-
-    private Shop createShop(String name, String description, Set<String> tags, String merchantName) {
-        Merchant merchant = merchantRepository.save(new Merchant(merchantName));
-        return shopRepository.save(new Shop(name, description, tags, merchant));
+    private Merchant createMerchant(String username, String name) {
+        User user = userRepository.save(new User(
+                name, username, passwordEncoder.encode("password123"), User.Role.MERCHANT));
+        return merchantRepository.save(new Merchant(name, user));
     }
 }

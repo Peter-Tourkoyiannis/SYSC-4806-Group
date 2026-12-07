@@ -4,9 +4,6 @@ import jakarta.validation.constraints.NotBlank;
 
 public class ShopForm {
 
-    @NotBlank(message = "Merchant name is required.")
-    private String merchantName;
-
     @NotBlank(message = "Shop name is required.")
     private String shopName;
 
@@ -14,14 +11,6 @@ public class ShopForm {
     private String description;
 
     private String tagsString = "";
-
-    public String getMerchantName() {
-        return merchantName;
-    }
-
-    public void setMerchantName(String merchantName) {
-        this.merchantName = merchantName;
-    }
 
     public String getShopName() {
         return shopName;

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" xmlns="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
@@ -19,6 +19,12 @@
             <a class="nav-link" th:href="@{/cart}">
                 Cart (<span th:text="${cartItemCount ?: 0}">0</span>)
             </a>
+            <span class="navbar-text" th:if="${currentUsername != null}" th:text="${currentUsername}">User</span>
+            <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/login}">Login</a>
+            <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/register}">Register</a>
+            <form th:if="${currentUsername != null}" th:action="@{/logout}" method="post">
+                <button type="submit" class="btn btn-link nav-link">Logout</button>
+            </form>
         </div>
     </div>
 </nav>

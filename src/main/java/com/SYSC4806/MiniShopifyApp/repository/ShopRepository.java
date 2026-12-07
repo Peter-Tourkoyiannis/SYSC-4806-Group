@@ -11,6 +11,9 @@ import java.util.List;
 
 public interface ShopRepository extends JpaRepository<Shop, Long> {
 
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
     //This query helps get a partial or full match on the requested tag
     @Query("""
@@ -20,4 +23,6 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
     Page<Shop> findByQ(String q, Pageable pageable);
 
     List<Shop> findByMerchant_NameIgnoreCase(String merchantName);
+
+    List<Shop> findByMerchant_Id(Long merchantId);
 }
