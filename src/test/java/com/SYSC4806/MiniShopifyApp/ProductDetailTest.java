@@ -11,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -38,7 +39,8 @@ class ProductDetailTest {
         Shop shop = shops.save(new Shop("S", "d", new HashSet<>(), null));
         Product p = product(shop, "Laptop");
 
-        mvc.perform(get("/shops/{s}/products/{p}", shop.getId(), p.getId()))
+        mvc.perform(get("/shops/{s}/products/{p}", shop.getId(), p.getId())
+                        .with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Laptop")))
                 .andExpect(content().string(containsString("$9.99")));
@@ -50,7 +52,8 @@ class ProductDetailTest {
         Shop b = shops.save(new Shop("B", "d", new HashSet<>(), null));
         Product p = product(b, "Laptop");
 
-        mvc.perform(get("/shops/{s}/products/{p}", a.getId(), p.getId()))
+        mvc.perform(get("/shops/{s}/products/{p}", a.getId(), p.getId())
+                        .with(user("customer").roles("CUSTOMER")))
                 .andExpect(status().isNotFound());
     }
 }

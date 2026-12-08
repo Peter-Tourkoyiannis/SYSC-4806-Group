@@ -5,8 +5,9 @@ import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -15,15 +16,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Controller
@@ -39,85 +36,54 @@ public class MerchantShopController {
     }
 
     @GetMapping("/home")
-    public String merchantHome(@RequestParam(required = false) String merchantName, Model model) {
-        Set<String> merchantNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        merchantRepository.findAll(Sort.by("name")).forEach(merchant -> merchantNames.add(merchant.getName()));
-        model.addAttribute("merchants", merchantNames);
-        if (merchantName != null && !merchantName.isBlank()) {
-            List<Merchant> matchingMerchants = merchantRepository.findAllByNameIgnoreCase(merchantName.trim());
-            if (matchingMerchants.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Merchant not found");
-            }
-            model.addAttribute("selectedMerchantName", matchingMerchants.get(0).getName());
-            model.addAttribute("shops", shopRepository.findByMerchant_NameIgnoreCase(merchantName.trim()));
-        }
+    public String merchantHome(Authentication authentication, Model model) {
+        Merchant merchant = requireMerchant(authentication);
+        model.addAttribute("merchant", merchant);
+        model.addAttribute("shops", shopRepository.findByMerchant_Id(merchant.getId()));
         return "merchant-home";
     }
 
-    @GetMapping("/new")
-    public String showCreateMerchantForm(Model model) {
-        model.addAttribute("merchantForm", new MerchantForm());
-        return "create-merchant";
-    }
-
-    @PostMapping("/merchants")
-    public String createMerchant(@Valid @ModelAttribute("merchantForm") MerchantForm form,
-                                 BindingResult bindingResult,
-                                 RedirectAttributes redirectAttributes) {
-        if (bindingResult.hasErrors()) {
-            return "create-merchant";
-        }
-
-        String merchantName = form.getName().trim();
-        if (!merchantRepository.findAllByNameIgnoreCase(merchantName).isEmpty()) {
-            bindingResult.rejectValue("name", "duplicate", "A merchant with this name already exists.");
-            return "create-merchant";
-        }
-
-        Merchant merchant = merchantRepository.save(new Merchant(merchantName));
-        redirectAttributes.addAttribute("merchantName", merchant.getName());
-        return "redirect:/merchant/shops/new";
-    }
-
     @GetMapping("/shops/new")
-    public String showCreateShopForm(@RequestParam(required = false) String merchantName, Model model) {
-        ShopForm form = new ShopForm();
-        form.setMerchantName(merchantName);
-        model.addAttribute("shopForm", form);
-        model.addAttribute("merchants", getMerchantNames());
+    public String showCreateShopForm(Authentication authentication, Model model) {
+        model.addAttribute("shopForm", new ShopForm());
+        model.addAttribute("merchant", requireMerchant(authentication));
         return "create-shop";
     }
 
     @PostMapping("/shops")
     public String createShop(@Valid @ModelAttribute("shopForm") ShopForm form,
                              BindingResult bindingResult,
+                             Authentication authentication,
                              Model model) {
+        Merchant merchant = requireMerchant(authentication);
         if (bindingResult.hasErrors()) {
-            model.addAttribute("merchants", getMerchantNames());
+            model.addAttribute("merchant", merchant);
             return "create-shop";
         }
 
-        String merchantName = form.getMerchantName().trim();
-        List<Merchant> matchingMerchants = merchantRepository.findAllByNameIgnoreCase(merchantName);
-        Merchant merchant = matchingMerchants.isEmpty()
-                ? merchantRepository.save(new Merchant(merchantName))
-                : matchingMerchants.get(0);
-        Shop shop = new Shop(form.getShopName().trim(), form.getDescription().trim(),
+        String shopName = form.getShopName().trim();
+        if (shopRepository.existsByNameIgnoreCase(shopName)) {
+            bindingResult.rejectValue("shopName", "duplicate", "A shop with this name already exists.");
+            model.addAttribute("merchant", merchant);
+            return "create-shop";
+        }
+
+        Shop shop = new Shop(shopName, form.getDescription().trim(),
                 parseTags(form.getTagsString()), merchant);
         shopRepository.save(shop);
         return "redirect:/merchant/shops/" + shop.getId() + "/dashboard";
     }
 
     @GetMapping("/shops/{shopId}/dashboard")
-    public String shopDashboard(@PathVariable Long shopId, Model model) {
-        Shop shop = shopRepository.findById(shopId).orElseThrow();
+    public String shopDashboard(@PathVariable Long shopId, Authentication authentication, Model model) {
+        Shop shop = findOwnedShop(shopId, authentication);
         model.addAttribute("shop", shop);
         return "shop-dashboard";
     }
 
     @GetMapping("/shops/{shopId}/edit")
-    public String showEditShopForm(@PathVariable Long shopId, Model model) {
-        Shop shop = shopRepository.findById(shopId).orElseThrow();
+    public String showEditShopForm(@PathVariable Long shopId, Authentication authentication, Model model) {
+        Shop shop = findOwnedShop(shopId, authentication);
         EditShopForm form = new EditShopForm();
         form.setName(shop.getName());
         form.setDescription(shop.getDescription());
@@ -131,14 +97,22 @@ public class MerchantShopController {
     public String editShop(@PathVariable Long shopId,
                            @Valid @ModelAttribute("editShopForm") EditShopForm form,
                            BindingResult bindingResult,
+                           Authentication authentication,
                            Model model) {
+        Shop shop = findOwnedShop(shopId, authentication);
         if (bindingResult.hasErrors()) {
             model.addAttribute("shopId", shopId);
             return "edit-shop";
         }
 
-        Shop shop = shopRepository.findById(shopId).orElseThrow();
-        shop.setName(form.getName().trim());
+        String shopName = form.getName().trim();
+        if (shopRepository.existsByNameIgnoreCaseAndIdNot(shopName, shopId)) {
+            bindingResult.rejectValue("name", "duplicate", "A shop with this name already exists.");
+            model.addAttribute("shopId", shopId);
+            return "edit-shop";
+        }
+
+        shop.setName(shopName);
         shop.setDescription(form.getDescription().trim());
         shop.setTags(parseTags(form.getTagsString()));
         shopRepository.save(shop);
@@ -155,9 +129,18 @@ public class MerchantShopController {
                 .collect(Collectors.toSet()));
     }
 
-    private Set<String> getMerchantNames() {
-        Set<String> merchantNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        merchantRepository.findAll(Sort.by("name")).forEach(merchant -> merchantNames.add(merchant.getName()));
-        return merchantNames;
+    private Merchant requireMerchant(Authentication authentication) {
+        return merchantRepository.findByUser_UsernameIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("A merchant account is required."));
+    }
+
+    private Shop findOwnedShop(Long shopId, Authentication authentication) {
+        Shop shop = shopRepository.findById(shopId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop not found."));
+        Merchant merchant = requireMerchant(authentication);
+        if (!merchant.getId().equals(shop.getMerchant().getId())) {
+            throw new AccessDeniedException("You do not own this shop.");
+        }
+        return shop;
     }
 }

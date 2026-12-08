@@ -10,21 +10,14 @@
     <div class="d-flex justify-content-between align-items-center">
         <h1>Step 1: Create Your Shop</h1>
         <div class="d-flex gap-2">
-            <a th:href="@{/merchant/new}" class="btn btn-outline-success">Create a new merchant</a>
             <a th:href="@{/merchant/home}" class="btn btn-outline-dark">My shops</a>
             <a th:href="@{/}" class="btn btn-outline-dark">Home</a>
         </div>
     </div>
     <form th:action="@{/merchant/shops}" th:object="${shopForm}" method="post" class="mt-4">
         <div class="mb-3">
-            <label for="merchantName" class="form-label">Merchant Name:</label>
-            <select id="merchantName" th:field="*{merchantName}" class="form-select" required>
-                <option value="">Choose a merchant</option>
-                <option th:each="merchantName : ${merchants}"
-                        th:value="${merchantName}"
-                        th:text="${merchantName}">Merchant</option>
-            </select>
-            <div th:if="${#fields.hasErrors('merchantName')}" th:errors="*{merchantName}" class="text-danger"></div>
+            <label class="form-label">Merchant:</label>
+            <p class="form-control-plaintext" th:text="${merchant.name}">Merchant name</p>
         </div>
         <div class="mb-3">
             <label for="shopName" class="form-label">Shop Name:</label>

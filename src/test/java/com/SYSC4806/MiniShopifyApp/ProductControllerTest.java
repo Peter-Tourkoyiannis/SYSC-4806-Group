@@ -117,4 +117,59 @@ class ProductControllerTest {
 
         assertEquals(count, productRepository.count());
     }
+
+    @Test
+    void duplicateProductNameInSameShopIsRejectedIgnoringCase() throws Exception {
+        MockMultipartFile image = pngImage();
+        mockMvc.perform(multipart("/merchant/shops/{shopId}/products", shop.getId())
+                        .file(image)
+                        .param("name", "Garden Gloves")
+                        .param("description", "First product")
+                        .param("price", "10.00")
+                        .param("inventory", "5"))
+                .andExpect(status().is3xxRedirection());
+
+        long productCount = productRepository.count();
+        mockMvc.perform(multipart("/merchant/shops/{shopId}/products", shop.getId())
+                        .file(image)
+                        .param("name", " garden gloves ")
+                        .param("description", "Duplicate product")
+                        .param("price", "15.00")
+                        .param("inventory", "2"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("productError",
+                        "This shop already has a product with that name."));
+
+        assertEquals(productCount, productRepository.count());
+    }
+
+    @Test
+    void duplicateProductNameIsRejectedWhenEditing() throws Exception {
+        Product first = createProduct("First Product");
+        Product second = createProduct("Second Product");
+        Long secondId = second.getId();
+
+        mockMvc.perform(post("/merchant/products/{id}/edit", secondId)
+                        .param("name", " first product ")
+                        .param("description", "Updated description")
+                        .param("price", "12.00")
+                        .param("inventory", "4")
+                        .param("version", second.getVersion().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("productError",
+                        "This shop already has a product with that name."));
+
+        assertEquals("First Product", productRepository.findById(first.getId()).orElseThrow().getName());
+        assertEquals("Second Product", productRepository.findById(secondId).orElseThrow().getName());
+    }
+
+    private Product createProduct(String name) {
+        Product product = new Product();
+        product.setName(name);
+        product.setDescription("Description");
+        product.setPrice(10);
+        product.setInventory(3);
+        product.setShop(shop);
+        return productRepository.saveAndFlush(product);
+    }
 }
