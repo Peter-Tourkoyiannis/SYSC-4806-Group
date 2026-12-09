@@ -1,10 +1,14 @@
 package com.SYSC4806.MiniShopifyApp;
 
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
+import com.SYSC4806.MiniShopifyApp.model.Order;
+import com.SYSC4806.MiniShopifyApp.model.OrderItem;
 import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.model.User;
 import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
+import com.SYSC4806.MiniShopifyApp.repository.OrderItemRepository;
+import com.SYSC4806.MiniShopifyApp.repository.OrderRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ShopRepository;
 import com.SYSC4806.MiniShopifyApp.repository.UserRepository;
@@ -54,6 +58,12 @@ class MerchantShopFlowIntegrationTest {
 
     @Autowired
     private ProductRepository productRepository;
+
+    @Autowired
+    private OrderItemRepository orderItemRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -266,6 +276,76 @@ class MerchantShopFlowIntegrationTest {
         Shop unchanged = shopRepository.findById(shop.getId()).orElseThrow();
         assertEquals("Existing Shop", unchanged.getName());
         assertEquals("Existing description", unchanged.getDescription());
+    }
+
+    @Test
+    void shopOwnerCanDeleteShopAndItsProducts() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(
+                new Shop("Shop to delete", "Description", Set.of("home"), owner));
+        Product product = new Product();
+        product.setName("Product to delete");
+        product.setDescription("Description");
+        product.setPrice(10);
+        product.setInventory(3);
+        product.setShop(shop);
+        product = productRepository.saveAndFlush(product);
+
+        mockMvc.perform(post("/merchant/shops/{id}/delete", shop.getId())
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/merchant/home"));
+
+        entityManager.flush();
+        entityManager.clear();
+        assertTrue(shopRepository.findById(shop.getId()).isEmpty());
+        assertTrue(productRepository.findById(product.getId()).isEmpty());
+    }
+
+    @Test
+    void anotherMerchantCannotDeleteShop() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        createMerchant("other", "Other");
+        Shop shop = shopRepository.save(
+                new Shop("Protected shop", "Description", Set.of(), owner));
+
+        mockMvc.perform(post("/merchant/shops/{id}/delete", shop.getId())
+                        .with(user("other").roles("MERCHANT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/access-denied"));
+
+        assertTrue(shopRepository.findById(shop.getId()).isPresent());
+    }
+
+    @Test
+    void shopWithProductsInOrderHistoryCannotBeDeleted() throws Exception {
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(
+                new Shop("Shop with orders", "Description", Set.of(), owner));
+        Product product = new Product();
+        product.setName("Ordered product");
+        product.setDescription("Description");
+        product.setPrice(10);
+        product.setInventory(3);
+        product.setShop(shop);
+        product = productRepository.saveAndFlush(product);
+
+        Order order = orderRepository.saveAndFlush(new Order());
+        orderItemRepository.saveAndFlush(new OrderItem(1, 10, product, order));
+
+        MvcResult result = mockMvc.perform(post("/merchant/shops/{id}/delete", shop.getId())
+                        .with(user("owner").roles("MERCHANT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/merchant/shops/" + shop.getId() + "/dashboard"))
+                .andReturn();
+
+        assertTrue(shopRepository.findById(shop.getId()).isPresent());
+        assertTrue(productRepository.findById(product.getId()).isPresent());
+        assertEquals("This shop can't be deleted because it has products in customer order history.",
+                result.getFlashMap().get("shopError"));
     }
 
     @Test
