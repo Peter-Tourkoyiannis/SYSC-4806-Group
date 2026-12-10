@@ -37,10 +37,7 @@
             <button type="submit" class="btn btn-primary">Search</button>
         </form>
     </div>
-    <p th:if="${products.isEmpty()}" class="text-muted"
-       th:text="${q.isEmpty()} ? 'This shop has no products yet.' :
-       'No products match your search.'">
-    </p>
+    <p th:if="${products.isEmpty()}" class="text-muted" th:text="${q.isEmpty()} ? 'This shop has no products currently in stock.' : 'No in-stock products match your search.'"></p>
 
     <div class="row mt-3">
         <div class="col-md-4 mb-3" th:each="product : ${products}">
