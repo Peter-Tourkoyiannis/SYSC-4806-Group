@@ -5,9 +5,9 @@ import java.util.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name= "orders")
+@Table(name = "orders")
 public class Order {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -17,26 +17,43 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
     List<OrderItem> orderItems = new ArrayList<>();
 
-    public Order() {}
+    @ManyToOne
+    private User user;
 
-    public double getTotal() { 
-        return total; 
+    public Order() {
     }
 
-    public void setTotal(double total) { 
-        this.total = total; 
+    public double getTotal() {
+        return total;
     }
 
-    public Long getId() { 
-        return id; 
+    public void setTotal(double total) {
+        this.total = total;
     }
-    
-    public LocalDateTime getCreatedAt() { 
-        return createdAt; 
+
+    public Long getId() {
+        return id;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
     }
 
     public void addOrderItem(OrderItem orderItem) {
         orderItems.add(orderItem);
         orderItem.setOrder(this);
     }
+
+    public List<OrderItem> getOrderItems() {
+        return orderItems;
+    }
+
+    public User getUser() {
+        return user;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
+    }
+
 }

@@ -1,6 +1,9 @@
 
 package com.SYSC4806.MiniShopifyApp;
 
+import java.util.UUID;
+import com.SYSC4806.MiniShopifyApp.repository.UserRepository;
+import com.SYSC4806.MiniShopifyApp.model.User;
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.model.Product;
@@ -40,10 +43,16 @@ public class CheckoutServiceTest {
     @Autowired
     private CheckoutService checkoutService;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    private User customer;
     private Long productId;
 
     @BeforeEach
     void setUp() {
+        customer = userRepository.save(new User("Checkout Test Customer",
+                "checkout-" + UUID.randomUUID(), "unused-test-password", User.Role.CUSTOMER));
 
         // Create and save a merchant
         Merchant merchant = new Merchant("Test Merchant");
@@ -79,11 +88,12 @@ public class CheckoutServiceTest {
         // Purchase 3 units of the product
         Map<Long, Integer> cart = Map.of(productId, 3);
 
-        Order order = checkoutService.checkoutCart(cart);
+        Order order = checkoutService.checkoutCart(cart, customer);
 
         // Verify the order was created and saved
         assertNotNull(order.getId());
         assertEquals(60.00, order.getTotal(), 0.001);
+        assertEquals(customer.getId(), orderRepository.findById(order.getId()).orElseThrow().getUser().getId());
         assertTrue(orderRepository.findById(order.getId()).isPresent());
         assertEquals(ordersBefore + 1, orderRepository.count());
 
@@ -103,7 +113,7 @@ public class CheckoutServiceTest {
         Map<Long, Integer> cart = Map.of(productId, 15);
 
         try {
-            checkoutService.checkoutCart(cart);
+            checkoutService.checkoutCart(cart, customer);
             fail("Checkout should reject insufficient stock");
         } catch (IllegalArgumentException e) {
             // Expected: checkout rejects the purchase
@@ -126,7 +136,7 @@ public class CheckoutServiceTest {
         Map<Long, Integer> cart = Map.of();
 
         try {
-            checkoutService.checkoutCart(cart);
+            checkoutService.checkoutCart(cart, customer);
             fail("Checkout should reject an empty cart");
         } catch (IllegalArgumentException e) {
             // Expected: checkout rejects the empty cart

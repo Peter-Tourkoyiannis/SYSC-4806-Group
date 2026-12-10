@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -270,5 +271,37 @@ public class CartIntegrationTest {
         assertEquals(
                 Map.of(product.getId(), 2),
                 cartService.getItems(firstUsername));
+    }
+
+    @Test
+    void testStockWarnings() throws Exception {
+
+        MockHttpSession session = login(firstUsername);
+
+        addProduct(session, 4);
+
+        // Inventory decreases from 5 to 2.
+        product.setInventory(2);
+        product = productRepository.saveAndFlush(product);
+
+        mockMvc.perform(get("/cart").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        containsString(
+                                "left in stock. Please reduce your quantity.")))
+                .andExpect(model().attribute("quantities",
+                        Map.of(product.getId(), 4)));
+
+        // Product becomes completely out of stock.
+        product.setInventory(0);
+        product = productRepository.saveAndFlush(product);
+
+        mockMvc.perform(get("/cart").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        containsString(
+                                "Out of stock. Please remove this product.")))
+                .andExpect(model().attribute("quantities",
+                        Map.of(product.getId(), 4)));
     }
 }

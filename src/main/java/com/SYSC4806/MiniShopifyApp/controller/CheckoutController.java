@@ -5,6 +5,12 @@ import com.SYSC4806.MiniShopifyApp.repository.OrderRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.model.Order;
 import com.SYSC4806.MiniShopifyApp.model.Product;
+import com.SYSC4806.MiniShopifyApp.model.User;
+import com.SYSC4806.MiniShopifyApp.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.Comparator;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -22,24 +28,51 @@ public class CheckoutController {
     private final OrderRepository orderRepository;
     private final CartService cartService;
     private final ProductRepository productRepository;
+    private final UserRepository userRepository;
 
     public CheckoutController(
             OrderRepository orderRepository,
             CartService cartService,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            UserRepository userRepository) {
 
         this.orderRepository = orderRepository;
         this.cartService = cartService;
         this.productRepository = productRepository;
+        this.userRepository = userRepository;
     }
 
     @GetMapping("/orders/{id}")
-    public String showOrder(@PathVariable Long id, Model model) {
-        Order order = orderRepository.findById(id).orElseThrow();
-
-        model.addAttribute("order", order);
-
+    public String showOrder(@PathVariable Long id, Model model, Authentication authentication) {
+        model.addAttribute("order", requireOwnedOrder(id, authentication));
         return "order-confirmation";
+    }
+
+    @GetMapping("/orders/{id}/detail")
+    public String showOrderDetail(@PathVariable Long id, Model model, Authentication authentication) {
+        model.addAttribute("order", requireOwnedOrder(id, authentication));
+        return "order-detail";
+    }
+
+    private Order requireOwnedOrder(Long id, Authentication authentication) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
+        User user = userRepository.findByUsernameIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("A user account is required."));
+        if (order.getUser() == null || !order.getUser().getId().equals(user.getId())) {
+            throw new AccessDeniedException("Not authorized to view order!");
+        }
+        return order;
+    }
+
+    @GetMapping("/orders")
+    public String showOrderHistory(Model model, Authentication authentication) {
+        User user = userRepository.findByUsernameIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("A user account is required."));
+        List<Order> orderHistory = orderRepository.findByUser(user);
+        orderHistory.sort(Comparator.comparing(Order::getCreatedAt).reversed());
+        model.addAttribute("orderHistory", orderHistory);
+        return "my-orders";
     }
 
     @GetMapping("/checkout")

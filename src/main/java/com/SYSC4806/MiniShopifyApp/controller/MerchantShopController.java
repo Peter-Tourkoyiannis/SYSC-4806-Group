@@ -1,5 +1,7 @@
 package com.SYSC4806.MiniShopifyApp.controller;
 
+import java.util.List;
+import com.SYSC4806.MiniShopifyApp.model.OrderItem;
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.repository.OrderItemRepository;
@@ -95,6 +97,23 @@ public class MerchantShopController {
         model.addAttribute("shop", shop);
         model.addAttribute("underStockThresholdProducts", productService.getLowStockProductsByShopId(shopId));
         return "shop-dashboard";
+    }
+
+    @GetMapping("/shops/{shopId}/sales")
+    public String showShopSales(@PathVariable Long shopId, Authentication authentication, Model model) {
+        Shop shop = findOwnedShop(shopId, authentication);
+        List<OrderItem> sales = orderItemRepository.findByProduct_Shop_Id(shopId);
+        double totalSales = 0;
+        long totalUnits = 0;
+        for (OrderItem item : sales) {
+            totalSales += item.getPrice() * item.getQuantity();
+            totalUnits += item.getQuantity();
+        }
+        model.addAttribute("shop", shop);
+        model.addAttribute("sales", sales);
+        model.addAttribute("totalSales", totalSales);
+        model.addAttribute("totalUnits", totalUnits);
+        return "shop-sales";
     }
 
     @GetMapping("/shops/{shopId}/edit")
