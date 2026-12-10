@@ -66,6 +66,22 @@
                         </button>
 
                     </form>
+
+                    <!-- Out of stock warning -->
+                    <div th:if="${product.inventory le 0}"
+                         class="alert alert-danger mt-2 mb-0 py-2">
+                        Out of stock. Please remove this product.
+                    </div>
+
+                    <!-- Insufficient stock warning -->
+                    <div th:if="${product.inventory gt 0
+                                 and quantities[product.id] gt product.inventory}"
+                         class="alert alert-warning mt-2 mb-0 py-2">
+
+                        Only <span th:text="${product.inventory}"></span>
+                        left in stock. Please reduce your quantity.
+
+                    </div>
                 </td>
 
                 <td>

@@ -1,5 +1,7 @@
 package com.SYSC4806.MiniShopifyApp.security;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -18,27 +20,43 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+            throws Exception {
+
         http
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/login", "/register", "/css/**", "/js/**", "/images/**").permitAll()
-                        .requestMatchers("/merchant/products/*/image").authenticated()
-                        .requestMatchers("/merchant/**").hasRole("MERCHANT")
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> auth
+
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
+                        .requestMatchers("/login", "/register",
+                                "/css/**", "/js/**", "/images/**").permitAll()
+
+                        .requestMatchers("/merchant/products/*/image")
+                        .authenticated()
+
+                        .requestMatchers("/merchant/**")
+                        .hasRole("MERCHANT")
+
+                        .anyRequest().authenticated()
+                )
                 .formLogin(form -> form
                         .loginPage("/login")
                         .defaultSuccessUrl("/", false)
-                        .permitAll())
+                        .permitAll()
+                )
                 .logout(logout -> logout
                         .logoutSuccessUrl("/login?logout")
-                        .permitAll())
+                        .permitAll()
+                )
                 .exceptionHandling(exceptions -> exceptions
-                        .accessDeniedHandler(accessDeniedHandler));
+                        .accessDeniedHandler(accessDeniedHandler)
+                );
+
         return http.build();
     }
 
     @Bean
-    PasswordEncoder passwordEncoder() {
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 }
