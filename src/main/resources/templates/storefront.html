@@ -23,13 +23,27 @@
 
     <hr>
 
-    <h3>Products</h3>
-    <p th:if="${shop.products.isEmpty()}" class="text-muted">
-        This shop has no products yet.
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h3 class="mb-0">Products</h3>
+        <form th:action="@{/shops/{id}(id=${shop.id})}" method="get" class="d-flex gap-2">
+            <input type="search" name="q" th:value="${q}" class="form-control"
+                   placeholder="Search this shop" aria-label="Search products">
+            <select name="sort" class="form-select w-auto" aria-label="Sort products" onchange="this.form.submit()">
+                <option value="name-asc" th:selected="${sort == 'name-asc'}">Name A–Z</option>
+                <option value="name-desc" th:selected="${sort == 'name-desc'}">Name Z–A</option>
+                <option value="price-asc" th:selected="${sort == 'price-asc'}">Price low–high</option>
+                <option value="price-desc" th:selected="${sort == 'price-desc'}">Price high–low</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+    </div>
+    <p th:if="${products.isEmpty()}" class="text-muted"
+       th:text="${q.isEmpty()} ? 'This shop has no products yet.' :
+       'No products match your search.'">
     </p>
 
     <div class="row mt-3">
-        <div class="col-md-4 mb-3" th:each="product : ${shop.products}">
+        <div class="col-md-4 mb-3" th:each="product : ${products}">
             <div class="card h-100">
                 <img th:if="${product.imageBytes != null}"
                      th:src="@{/merchant/products/{id}/image(id=${product.id})}"
@@ -52,6 +66,20 @@
             </div>
         </div>
     </div>
+    <nav th:if="${products.totalPages > 1}" aria-label="Product pages">
+        <ul class="pagination justify-content-center">
+            <li class="page-item" th:classappend="${products.first} ? 'disabled'">
+                <a class="page-link" th:href="@{/shops/{id}(id=${shop.id},q=${q},sort=${sort},page=${products.number - 1})}">Previous</a>
+            </li>
+            <li class="page-item" th:each="i : ${#numbers.sequence(0, products.totalPages - 1)}"
+                th:classappend="${i == products.number} ? 'active'">
+                <a class="page-link" th:href="@{/shops/{id}(id=${shop.id},q=${q},sort=${sort},page=${i})}" th:text="${i + 1}">1</a>
+            </li>
+            <li class="page-item" th:classappend="${products.last} ? 'disabled'">
+                <a class="page-link" th:href="@{/shops/{id}(id=${shop.id},q=${q},sort=${sort},page=${products.number + 1})}">Next</a>
+            </li>
+        </ul>
+    </nav>
 </main>
 </body>
 </html>
