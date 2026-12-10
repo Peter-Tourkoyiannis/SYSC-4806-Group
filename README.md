@@ -8,6 +8,8 @@ Mini-Shopify is a Spring Boot web application built for SYSC 4806. It supports a
 
 **Milestone 2:** Product management, customer-facing product details, session-based shopping cart, transactional checkout, inventory updates, order confirmation, and expanded automated tests.
 
+**Milestone 3 (order history and sales):** Authenticated checkout, private customer order history and itemized details, and shop-owner-only sales reports using purchase-time prices.
+
 ## Features
 
 ### Merchants and products
@@ -75,13 +77,20 @@ Then visit **http://localhost:8080/**. Choose **Merchant** to set up a shop and 
 | `/shops/{shopId}/products/{productId}` | Product details and Add to cart |
 | `/cart` | Review and update cart |
 | `/checkout` | Review the purchase (GET) or place an order (POST) |
-| `/orders/{id}` | Order confirmation |
+| `/orders/{id}` | Order confirmation (owner only) |
+| `/orders` | My Orders (current user) |
+| `/orders/{id}/detail` | Itemized order details (owner only) |
+| `/merchant/shops/{shopId}/sales` | Sales for an owned shop |
 
 For the full controller and route list, see the [UML and application documentation](./docs/uml-model.md).
 
 ## Checkout Design
 
 `CheckoutService.checkoutCart()` runs within a `@Transactional` boundary. It first validates all cart entries (product, quantity, and stock) and then creates `Order`/`OrderItem` records, calculates the total, and updates product inventory. Database changes roll back on unexpected transactional failures. The controller clears the session cart only after checkout succeeds; validation errors return the customer to the checkout view with the cart retained.
+
+## Order History and Merchant Sales
+
+Orders reference the authenticated user. Customer history is filtered by that user, and both confirmation and detail routes check ownership. Merchant sales are filtered by the purchased product's shop after verifying shop ownership. Revenue is calculated from stored unit prices and quantities, not current catalog prices. Orders from before account association may have no user; they are not exposed in customer history.
 
 ## Automated Tests
 
