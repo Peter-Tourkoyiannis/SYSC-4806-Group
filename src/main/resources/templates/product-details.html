@@ -26,13 +26,11 @@
 
             <p th:if="${product.inventory > 0}" class="text-success"
                th:text="${product.inventory} + ' in stock'"></p>
-            <p th:unless="${product.inventory > 0}" class="text-danger">Out of stock</p>
-
-            <form th:if="${product.inventory > 0}" th:action="@{/cart/add}" method="post" class="d-flex gap-2">
+            <p th:unless="${product.inventory > 0}" class="text-danger fw-bold">Sold Out</p>
+            <form th:action="@{/cart/add}" method="post" class="d-flex gap-2">
                 <input type="hidden" name="productId" th:value="${product.id}">
-                <input type="number" name="quantity" value="1" min="1" th:max="${product.inventory}"
-                       class="form-control" style="width: 6rem" aria-label="Quantity" required>
-                <button type="submit" class="btn btn-primary">Add to cart</button>
+                <input type="number" name="quantity" value="1" min="1" th:max="${product.inventory}" th:disabled="${product.inventory <= 0}" class="form-control" style="width: 6rem" aria-label="Quantity" required>
+                <button type="submit" class="btn btn-primary" th:disabled="${product.inventory <= 0}">Add to cart</button>
             </form>
         </div>
     </div>
