@@ -13,8 +13,11 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -202,6 +205,31 @@ class ProductRepositoryTest {
         product.setShop(shop);
 
         return productRepository.save(product);
+    }
+
+    @Test
+    void searchInShopReturnsOnlyThatShopsProducts() {
+        Shop a = shopRepository.save(new Shop("A", "d", new HashSet<>(), null));
+        Shop b = shopRepository.save(new Shop("B", "d", new HashSet<>(), null));
+        productRepository.save(product(a, "Laptop"));
+        productRepository.save(product(b, "Laptop Bag"));
+
+        Page<Product> result = productRepository.findByShop_IdAndNameContainingIgnoreCase(
+                a.getId(), "lap", PageRequest.of(0, 9));
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Laptop", result.getContent().get(0).getName());
+    }
+
+    //helper method for testing
+    private Product product(Shop shop, String name) {
+        Product p = new Product();
+        p.setName(name);
+        p.setDescription("test");
+        p.setPrice(10.0);
+        p.setInventory(5);
+        p.setShop(shop);
+        return p;
 
     }
 }
