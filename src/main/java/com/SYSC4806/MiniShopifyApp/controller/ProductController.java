@@ -182,6 +182,23 @@ public class ProductController {
         return redirectToDashboard(shopId);
     }
 
+    @PostMapping("/products/{id}/threshold")
+    public String updateThreshold(@PathVariable Long id, @RequestParam int threshold, @RequestParam Long version, Authentication authentication) {
+
+        if (threshold < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Threshold cannot be negative.");
+        }
+
+        Product product = findProduct(id);
+        validateOwnership(product, authentication);
+        validateVersion(product, version);
+        Long shopId = product.getShop().getId();
+        product.setThreshold(threshold);
+        saveProduct(product);
+        return redirectToDashboard(shopId);
+
+    }
+
     // Helpers
     private void validateProduct(String name, String description, double price, int inventory) {
 
