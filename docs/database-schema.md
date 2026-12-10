@@ -1,18 +1,31 @@
-# Milestone 3 Database Schema
+# Database Schema (Final)
 
-This logical schema reflects the JPA entities and relationships in the Mini-Shopify application with the Milestone 3 inventory tools additions to the Milestone 2 schema. Hibernate generates the physical database structure from those mappings; exact SQL column types may differ between H2 (local/tests) and PostgreSQL (Azure).
+This logical schema matches the JPA entities on `main`. Hibernate generates the tables from those mappings, so exact SQL column types differ between H2 (local and tests) and PostgreSQL (Azure).
 
 ```mermaid
 erDiagram
+    USERS ||--o| MERCHANTS : "merchant account"
+    USERS ||--o| SAVED_CARTS : has
+    USERS |o--o{ ORDERS : places
     MERCHANTS ||--o{ SHOPS : owns
-    SHOPS ||--o{ PRODUCTS : contains
     SHOPS ||--o{ SHOP_TAGS : has
-    ORDERS ||--o{ ORDER_ITEMS : contains
-    PRODUCTS ||--o{ ORDER_ITEMS : appears_in
+    SHOPS ||--o{ PRODUCTS : contains
+    SAVED_CARTS ||--o{ SAVED_CART_ITEMS : contains
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : "appears in"
+
+    USERS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR username UK
+        VARCHAR password "BCrypt hash"
+        VARCHAR role "MERCHANT or CUSTOMER"
+    }
 
     MERCHANTS {
         BIGINT id PK
         VARCHAR name
+        BIGINT user_id FK,UK
     }
 
     SHOPS {
@@ -22,34 +35,46 @@ erDiagram
         BIGINT merchant_id FK
     }
 
+    SHOP_TAGS {
+        BIGINT shop_id FK
+        VARCHAR tag
+    }
+
     PRODUCTS {
         BIGINT id PK
         VARCHAR name
         VARCHAR description
         DOUBLE price
         INTEGER inventory
-        INTEGER threshold
+        INTEGER threshold "default 5"
         BIGINT version
         BINARY image_bytes
         VARCHAR image_content_type
         BIGINT shop_id FK
     }
 
-    SHOP_TAGS {
-        BIGINT shop_id FK
-        VARCHAR tag
+    SAVED_CARTS {
+        BIGINT id PK
+        BIGINT user_id FK,UK
+    }
+
+    SAVED_CART_ITEMS {
+        BIGINT cart_id FK
+        BIGINT product_id
+        INTEGER quantity
     }
 
     ORDERS {
         BIGINT id PK
         TIMESTAMP created_at
         DOUBLE total
+        BIGINT user_id FK
     }
 
     ORDER_ITEMS {
         BIGINT id PK
         INTEGER quantity
-        DOUBLE price
+        DOUBLE price "unit price at purchase"
         BIGINT product_id FK
         BIGINT order_id FK
     }
@@ -57,22 +82,21 @@ erDiagram
 
 ## Relationships
 
-- **Merchant → Shop:** One merchant can own multiple shops; each shop references its merchant through `shops.merchant_id`.
-- **Shop → Product:** One shop can contain multiple products; each product references its shop through `products.shop_id`.
-- **Shop → Tags:** Shop tags are stored in the `shop_tags` element-collection table, whose `shop_id` references a shop. A shop can have multiple tags.
-- **Order → OrderItem:** One order can contain multiple order items; each order item references its parent order through `order_items.order_id`.
-- **Product → OrderItem:** One product may appear in multiple order items; each order item references the purchased product through `order_items.product_id`.
+- **User → Merchant:** A user with the `MERCHANT` role has exactly one merchant record (`merchants.user_id`, unique).
+- **User → SavedCart:** Each user has at most one saved cart (`saved_carts.user_id`, unique). It is created the first time the user's cart is used.
+- **User → Order:** A user can place many orders (`orders.user_id`). Orders placed before login was added have no user and don't appear in anyone's history.
+- **Merchant → Shop → Product:** A merchant owns many shops, and a shop contains many products. Deleting a shop deletes its products, but deletion is blocked if any of its products appear in an order.
+- **Shop → Tags:** Tags are stored in the `shop_tags` element-collection table.
+- **SavedCart → items:** `saved_cart_items` maps a product ID to a quantity. `product_id` is a plain column, not a foreign key.
+- **Order → OrderItem:** An order has one or more items (`order_items.order_id`). Items are saved with the order through `CascadeType.PERSIST`.
+- **Product → OrderItem:** Each item references the product bought (`order_items.product_id`).
 
-## Milestone 2 and 3 additions and behavior
+## Behaviour notes
 
-- **Orders:** The `orders` table stores an order's generated ID, creation timestamp (`created_at`), and total.
-- **Order items:** The `order_items` table stores the quantity, the purchase-time unit price, and foreign keys to both the order and product. Saving a new `Order` persists its associated `OrderItem` entities via `CascadeType.PERSIST`.
-- **Inventory:** The `products.inventory` column is reduced when checkout succeeds. The checkout service is `@Transactional`, so database updates are committed together or rolled back on a transaction failure.
-- **Low-stock thresholds:** The `products.threshold` column stores the individual low-stock threshold for each product. It is non-nullable and defaults to 5. Products with inventory less than or equal to their threshold are displayed in the merchant's low-stock panel.
-- **Restocking:** Merchants can increase product inventory by specifying a positive restock quantity.
-- **Sold-out products:** Products with zero inventory are excluded from customer storefronts and cannot be added to the shopping cart.
-- **Optimistic locking:** `products.version` is mapped with JPA `@Version` to detect conflicting updates.
-- **Product images:** `products.image_bytes` and `products.image_content_type` store the image data and MIME type. The binary column's exact SQL type is database-specific.
-- **Session cart:** `Cart` is `@SessionScope` and keeps product IDs and quantities in memory for each HTTP session. It is **not** a database table. The cart is cleared after a successful checkout, outside the database transaction.
+- **Checkout:** `CheckoutService.checkoutCart` is `@Transactional`. It validates stock for every item, reduces `products.inventory`, and saves the order and its items together. If validation fails, nothing is saved and the cart is kept.
+- **Purchase-time prices:** `order_items.price` stores the unit price when the order was placed. Order history and merchant sales use this value, not the current product price.
+- **Sold-out products:** Products with `inventory = 0` are hidden from storefronts and can't be added to a cart.
+- **Low stock:** Products with `inventory <= threshold` appear in the merchant's low-stock panel.
+- **Optimistic locking:** `products.version` is a JPA `@Version` column, so concurrent edits to the same product are detected instead of overwritten.
 
-**Note:** This document describes the intended JPA-mapped schema, not a verified snapshot of the live Azure database. Existing PostgreSQL deployments may require a migration for newly added columns.
+**Migration note:** Azure runs with `ddl-auto=update`, which can't add a `NOT NULL` column to a table that already has rows. When `products.version` was added, it had to be added manually with `ALTER TABLE products ADD COLUMN IF NOT EXISTS version bigint; UPDATE products SET version = 0 WHERE version IS NULL;`.

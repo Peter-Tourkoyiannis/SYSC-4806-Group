@@ -1,19 +1,33 @@
-# UML Diagrams (Milestone 3)
+# UML Diagrams (Final)
 
-These diagrams extend the Milestone 2 model with the inventory tools and storefront search changes. Getters and setters are omitted.
+These diagrams reflect the final state of `main` after Milestone 3. Getters and setters are omitted.
 
 ## Domain model
 
 ```mermaid
 classDiagram
 
+class User {
+    <<Entity>>
+    - Long id
+    - String name
+    - String username
+    - String password
+    - Role role
+}
+
+class Role {
+    <<enumeration>>
+    MERCHANT
+    CUSTOMER
+}
+
 class Merchant {
     <<Entity>>
     - Long id
     - String name
+    - User user
     - List~Shop~ shops
-    + Merchant()
-    + Merchant(String name)
 }
 
 class Shop {
@@ -24,8 +38,6 @@ class Shop {
     - Set~String~ tags
     - Merchant merchant
     - List~Product~ products
-    + Shop()
-    + Shop(String name, String description, Set~String~ tags, Merchant merchant)
 }
 
 class Product {
@@ -40,7 +52,13 @@ class Product {
     - byte[] imageBytes
     - String imageContentType
     - Shop shop
-    + Product()
+}
+
+class SavedCart {
+    <<Entity>>
+    - Long id
+    - User user
+    - Map~Long, Integer~ items
 }
 
 class Order {
@@ -48,8 +66,8 @@ class Order {
     - Long id
     - LocalDateTime createdAt
     - double total
+    - User user
     - List~OrderItem~ orderItems
-    + Order()
     + addOrderItem(OrderItem item) void
 }
 
@@ -60,32 +78,24 @@ class OrderItem {
     - double price
     - Product product
     - Order order
-    + OrderItem(int quantity, double price, Product product, Order order)
 }
 
-class Cart {
-    <<SessionScope>>
-    - Map~Long, Integer~ items
-    + getItems() Map~Long, Integer~
-    + add(Long productId, int qty) void
-    + update(Long productId, int qty) void
-    + remove(Long productId) void
-    + clear() void
-    + getItemCount() int
-}
-
+User --> Role
+Merchant "0..1" -- "1" User : account
 Merchant "1" *-- "0..*" Shop : owns
 Shop "1" *-- "0..*" Product : contains
+SavedCart "0..1" -- "1" User : belongs to
+SavedCart ..> Product : product ids and quantities
+User "1" -- "0..*" Order : places
 Order "1" *-- "1..*" OrderItem : contains
 OrderItem "0..*" --> "1" Product : purchased
-Cart ..> Product : holds ids and quantities
 ```
 
 Notes:
-- `Product.threshold` defines the low-stock threshold for each product and defaults to 5. A product is considered low stock when its inventory is less than or equal to its threshold.
-- `Product.version` is a JPA `@Version` field, used for optimistic locking when stock changes.
-- `OrderItem.price` stores the price at the time of purchase, so later price changes don't affect past orders.
-- `Cart` is not a database entity. It lives in the HTTP session and maps product IDs to quantities.
+- `User.role` decides what an account can do. `MERCHANT` users get a linked `Merchant` record and can use `/merchant/**`.
+- `SavedCart` is stored in the database, one per user, so a cart survives logout. Its items are stored in the `saved_cart_items` table.
+- `OrderItem.price` is the unit price at the time of purchase, so later price changes don't affect past orders or sales reports.
+- `Product.threshold` is the low-stock threshold (default 5). `Product.version` is a JPA `@Version` field for optimistic locking.
 
 ## Application layers
 
@@ -93,65 +103,71 @@ Notes:
 classDiagram
 direction LR
 
-class HomeController {
+class AccountController {
     <<Controller>>
-    + index() String
+    + login() String
+    + registerForm(Model) String
+    + register(RegisterForm, ...) String
 }
 
 class ShopController {
     <<Controller>>
-    + listShops(String q, Model model) String
-    + storefront(Long id, String q, int page, String sort, Model model) String
-    + productDetails(Long shopId, Long productId, Model model) String
+    + listShops(String q, int page, String sort, Model) String
+    + storefront(Long id, String q, int page, String sort, Model) String
+    + productDetails(Long shopId, Long productId, Model) String
 }
 
 class MerchantShopController {
     <<Controller>>
-    + merchantHome(String merchantName, Model model) String
-    + showCreateMerchantForm(Model model) String
-    + createMerchant(MerchantForm form) String
-    + showCreateShopForm(String merchantName, Model model) String
-    + createShop(ShopForm form) String
-    + shopDashboard(Long shopId, Authentication authentication, Model model) String
-    + showEditShopForm(Long shopId, Model model) String
-    + editShop(Long shopId, EditShopForm form) String
+    + merchantHome(Authentication, Model) String
+    + createShop(ShopForm, ...) String
+    + shopDashboard(Long shopId, Authentication, Model) String
+    + showShopSales(Long shopId, Authentication, Model) String
+    + editShop(Long shopId, EditShopForm, ...) String
+    + deleteShop(Long shopId, Authentication, ...) String
 }
 
 class ProductController {
     <<Controller>>
     + addProduct(Long shopId, ..., MultipartFile image) String
     + getProductImage(Long id) ResponseEntity~byte[]~
-    + showEditProductForm(Long id, Model model) String
     + editProduct(Long id, ..., Long version) String
     + deleteProduct(Long id, Long version) String
-    + updateStock(Long id, int inventory, Long version) String
-    + restockProduct(Long id, int quantity, Long version, Authentication authentication) String
-    + updateThreshold(Long id, int threshold, Long version, Authentication authentication) String
+    + updateStock(...) String
+    + restockProduct(...) String
+    + updateThreshold(...) String
 }
 
 class CartController {
     <<Controller>>
-    + viewCart(Model model) String
-    + addToCart(Long productId, int quantity) String
-    + updateCart(Long productId, int quantity) String
-    + removeFromCart(Long productId) String
+    + viewCart(...) String
+    + addToCart(Long productId, int quantity, ...) String
+    + updateCart(Long productId, int quantity, ...) String
+    + removeFromCart(Long productId, ...) String
 }
 
 class CheckoutController {
     <<Controller>>
-    + showCheckout(Model model) String
-    + placeOrder(Model model) String
-    + showOrder(Long id, Model model) String
+    + showCheckout(...) String
+    + placeOrder(...) String
+    + showOrder(Long id, Model, Authentication) String
+    + showOrderDetail(Long id, Model, Authentication) String
+    + showOrderHistory(Model, Authentication) String
 }
 
-class CartModelAdvice {
-    <<ControllerAdvice>>
-    + cartItemCount() int
+class CartService {
+    <<Service>>
+    + getItems(String username) Map~Long, Integer~
+    + add(String username, Long productId, int qty) void
+    + update(String username, Long productId, int qty) void
+    + remove(String username, Long productId) void
+    + getItemCount(String username) int
+    + checkout(String username) Order
 }
 
 class CheckoutService {
     <<Service>>
-    + checkoutCart(Map~Long, Integer~ cart) Order
+    + checkoutCart(Map~Long, Integer~ cart, User user) Order
 }
 
 class ProductService {
@@ -159,77 +175,94 @@ class ProductService {
     + getLowStockProductsByShopId(Long shopId) List~Product~
 }
 
+class UserRepository {
+    <<Repository>>
+    + findByUsernameIgnoreCase(String) Optional~User~
+}
 class MerchantRepository {
     <<Repository>>
-    + findAllByNameIgnoreCase(String name) List~Merchant~
+    + findByUser_UsernameIgnoreCase(String) Optional~Merchant~
 }
-
 class ShopRepository {
     <<Repository>>
-    + findByQ(String q) List~Shop~
-    + findByMerchant_NameIgnoreCase(String merchantName) List~Shop~
+    + findByQ(String q, Pageable) Page~Shop~
 }
-
 class ProductRepository {
     <<Repository>>
-    + findLowStockProductsByShopId(Long shopId) List~Product~
-    + findByShop_IdAndNameContainingIgnoreCase(Long shopId, String name, Pageable pageable) Page~Product~
-    + findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(Long shopId, String name, int inventory, Pageable pageable) Page~Product~
+    + findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(...) Page~Product~
+    + findLowStockProductsByShopId(Long) List~Product~
 }
-
+class SavedCartRepository {
+    <<Repository>>
+    + findByUser(User) Optional~SavedCart~
+}
 class OrderRepository {
     <<Repository>>
+    + findByUser(User) List~Order~
+}
+class OrderItemRepository {
+    <<Repository>>
+    + findByProduct_Shop_Id(Long) List~OrderItem~
+    + existsByProduct_Shop_Id(Long) boolean
 }
 
-class Cart {
-    <<SessionScope>>
-}
-
+AccountController --> UserRepository
+AccountController --> MerchantRepository
 ShopController --> ShopRepository
 ShopController --> ProductRepository
 MerchantShopController --> MerchantRepository
 MerchantShopController --> ShopRepository
+MerchantShopController --> ProductRepository
+MerchantShopController --> OrderItemRepository
 MerchantShopController --> ProductService
-ProductService --> ProductRepository
 ProductController --> ProductRepository
 ProductController --> ShopRepository
 ProductController --> MerchantRepository
-CartController --> Cart
+CartController --> CartService
 CartController --> ProductRepository
-CartModelAdvice --> Cart
-CheckoutController --> CheckoutService
-CheckoutController --> Cart
-CheckoutController --> ProductRepository
+CheckoutController --> CartService
 CheckoutController --> OrderRepository
+CheckoutController --> ProductRepository
+CheckoutController --> UserRepository
+CartService --> SavedCartRepository
+CartService --> UserRepository
+CartService --> CheckoutService
 CheckoutService --> ProductRepository
 CheckoutService --> OrderRepository
+ProductService --> ProductRepository
 ```
 
-All repositories extend `JpaRepository<Entity, Long>`. `CheckoutService.checkoutCart` is `@Transactional`: it checks every item's stock, decrements inventory, and saves the order, and if any item is out of stock, the whole checkout rolls back.
+All repositories extend `JpaRepository<Entity, Long>`. `CheckoutService.checkoutCart` is `@Transactional`: it checks every item's stock, decrements inventory and saves the order with its items. If any check fails, nothing is saved.
+
+Supporting classes not shown: `SecurityConfig`, `AppUserDetailsService` and `AppAccessDeniedHandler` (Spring Security), plus `CartModelAdvice` and `CurrentUserModelAdvice`, which add the cart count and username to every page for the navbar.
 
 ## Routes
 
+`/login` and `/register` are public. Every other route requires login, and `/merchant/**` requires the `MERCHANT` role. The only exception is product images, which any logged-in user can load.
+
 | Controller | Method | Path | Purpose |
 |---|---|---|---|
+| AccountController | GET | `/login` | Login form |
+| AccountController | GET / POST | `/register` | Register as a customer or merchant |
 | HomeController | GET | `/` | Landing page |
-| ShopController | GET | `/shops?q=` | List shops, search by name or tag |
-| ShopController | GET | `/shops/{id}` | Storefront with in-stock products, search, sorting and pagination |
+| ShopController | GET | `/shops?q=&page=&sort=` | Browse shops: search by name or tag, sort, 9 per page |
+| ShopController | GET | `/shops/{id}?q=&page=&sort=` | Storefront: in-stock products, search, sort by name or price, 9 per page |
 | ShopController | GET | `/shops/{shopId}/products/{productId}` | Product details |
-| MerchantShopController | GET | `/merchant/home?merchantName=` | Merchant home, lists their shops |
-| MerchantShopController | GET | `/merchant/new` | Create merchant form |
-| MerchantShopController | POST | `/merchant/merchants` | Create merchant |
-| MerchantShopController | GET | `/merchant/shops/new` | Create shop form |
-| MerchantShopController | POST | `/merchant/shops` | Create shop |
-| MerchantShopController | GET | `/merchant/shops/{shopId}/dashboard` | Shop dashboard |
+| CartController | GET | `/cart` | View saved cart |
+| CartController | POST | `/cart/add`, `/cart/update`, `/cart/remove` | Change cart contents |
+| CheckoutController | GET / POST | `/checkout` | Review cart / place order |
+| CheckoutController | GET | `/orders` | My order history |
+| CheckoutController | GET | `/orders/{id}` | Order confirmation (owner only) |
+| CheckoutController | GET | `/orders/{id}/detail` | Itemized order details (owner only) |
+| MerchantShopController | GET | `/merchant/home` | Merchant's shops |
+| MerchantShopController | GET / POST | `/merchant/shops/new`, `/merchant/shops` | Create shop |
+| MerchantShopController | GET | `/merchant/shops/{shopId}/dashboard` | Products, inventory and low-stock panel |
+| MerchantShopController | GET | `/merchant/shops/{shopId}/sales` | Sales report for an owned shop |
 | MerchantShopController | GET / POST | `/merchant/shops/{shopId}/edit` | Edit shop |
+| MerchantShopController | POST | `/merchant/shops/{shopId}/delete` | Delete shop (blocked if it has orders) |
 | ProductController | POST | `/merchant/shops/{shopId}/products` | Add product with image |
 | ProductController | GET | `/merchant/products/{id}/image` | Serve product image |
 | ProductController | GET / POST | `/merchant/products/{id}/edit` | Edit product |
 | ProductController | POST | `/merchant/products/{id}/delete` | Delete product |
-| ProductController | POST | `/merchant/products/{id}/stock` | Update inventory |
-| ProductController | POST | `/merchant/products/{id}/restock` | Increase product inventory |
-| ProductController | POST | `/merchant/products/{id}/threshold` | Update product low-stock threshold |
-| CartController | GET | `/cart` | View cart |
-| CartController | POST | `/cart/add`, `/cart/update`, `/cart/remove` | Change cart contents |
-| CheckoutController | GET / POST | `/checkout` | Review cart / place order |
-| CheckoutController | GET | `/orders/{id}` | Order confirmation |
+| ProductController | POST | `/merchant/products/{id}/stock`, `/restock`, `/threshold` | Set stock, restock, set low-stock threshold |
+| AccessDeniedController | GET | `/access-denied` | Shown when a role check fails |

@@ -1,124 +1,247 @@
 # Mini-Shopify
 
-Mini-Shopify is a Spring Boot web application built for SYSC 4806. It supports a merchant-to-customer shopping flow: merchants create and manage shops and products, while customers browse storefronts, manage a shopping cart, and place orders.
+Mini-Shopify is a Spring Boot web application built for SYSC 4806. Merchants register, create shops and manage products and inventory. Customers register, browse and search shops, keep a saved cart, check out, and see their order history.
+
+**Live app:** [Mini-Shopify on Azure](https://4806-group-project-ebexg9h8ckanc0ar.canadacentral-01.azurewebsites.net/)
 
 ## Milestones
 
-**Milestone 1:** Merchant and shop creation, persistence, shop listings, and search.
+**Milestone 1:** Merchant and shop creation, persistence, shop listings, and search by name or tag.
 
-**Milestone 2:** Product management, customer-facing product details, session-based shopping cart, transactional checkout, inventory updates, order confirmation, and expanded automated tests.
+**Milestone 2:** Product management with images, product detail pages, shopping cart, transactional checkout with inventory updates, order confirmation, and expanded tests.
 
-**Milestone 3 (order history and sales):** Authenticated checkout, private customer order history and itemized details, and shop-owner-only sales reports using purchase-time prices.
+**Milestone 3 (final):**
+- Login and registration with Spring Security, with separate merchant and customer roles.
+- A saved cart stored in the database per user, so it survives logout.
+- Customer order history with itemized order details, plus a per-shop sales report for merchants.
+- Inventory tools: restocking, a low-stock threshold per product, and sold-out products hidden from storefronts.
+- Paging and sorting on the shop list, plus search, sorting and paging inside each storefront.
+- Shop deletion, and custom 404 and 500 error pages.
 
 ## Features
 
-### Merchants and products
+### Accounts and security
+- Register as a **customer** or a **merchant**. Passwords are stored as BCrypt hashes.
+- Every page except `/login` and `/register` requires login. Merchant pages (`/merchant/**`) require the merchant role.
+- Merchants can only manage, view sales for, or delete their own shops. Customers can only view their own orders.
 
-- Create merchants and shops; view a merchant's shops and edit shop details and tags.
-- Manage products from a shop dashboard: add, edit, delete, and update available inventory.
-- Upload product images (JPEG, PNG, GIF, or WebP) and display them in the storefront.
-- Use a JPA `@Version` field on products for optimistic locking during updates.
+### Merchants
+- Create, edit and delete shops, with a description and tags. A shop that appears in any order can't be deleted.
+- Add, edit and delete products, with JPEG, PNG, GIF or WebP images.
+- Set stock directly, restock by a quantity, and set a low-stock threshold (default 5). Low-stock products are listed on the dashboard.
+- View a sales report for each shop: items sold, quantities, and revenue calculated from purchase-time prices.
+- Products use a JPA `@Version` field, so conflicting edits are detected.
 
-### Customer shopping flow
+### Customers
+- Browse shops nine per page, sorted by name (A–Z or Z–A), latest or oldest. Search matches partial shop names or tags, ignoring case. Clicking a tag searches for it.
+- Within a storefront, search products by name and sort by name or price, nine per page. Sold-out products are hidden.
+- View product details, add items to the cart, update quantities or remove items. The cart count shows in the navbar.
+- Check out after stock is validated. The order is saved, inventory goes down, and the cart is cleared. If validation fails, nothing is saved and the cart is kept.
+- View past orders and each order's items and prices.
 
-- Browse shops and search by shop name or tag, including case-insensitive partial matches.
-- View storefronts, product descriptions, prices, images, and available stock.
-- Add products to a session-scoped cart; update quantities or remove items.
-- Review quantities, unit prices, subtotals, and the order total at checkout.
-- Place an order after validating that the cart is nonempty and the requested quantities are valid and in stock.
-- Save the order and its line items, deduct inventory, clear the cart on success, and show the order ID and total on a confirmation page.
-- On checkout validation failure, show an error without saving an order or clearing the cart.
+**Note:** Checkout is simulated. There is no payment gateway.
 
-**Note:** Checkout is a simulated purchase flow; no payment gateway or real payment processing is implemented.
+## Design
+
+### Domain model (UML)
+
+```mermaid
+classDiagram
+
+class User {
+    <<Entity>>
+    - Long id
+    - String name
+    - String username
+    - String password
+    - Role role
+}
+class Merchant {
+    <<Entity>>
+    - Long id
+    - String name
+    - User user
+}
+class Shop {
+    <<Entity>>
+    - Long id
+    - String name
+    - String description
+    - Set~String~ tags
+}
+class Product {
+    <<Entity>>
+    - Long id
+    - String name
+    - String description
+    - double price
+    - int inventory
+    - int threshold
+    - Long version
+    - byte[] imageBytes
+    - String imageContentType
+}
+class SavedCart {
+    <<Entity>>
+    - Long id
+    - Map~Long, Integer~ items
+}
+class Order {
+    <<Entity>>
+    - Long id
+    - LocalDateTime createdAt
+    - double total
+    + addOrderItem(OrderItem item) void
+}
+class OrderItem {
+    <<Entity>>
+    - Long id
+    - int quantity
+    - double price
+}
+
+Merchant "0..1" -- "1" User : account
+Merchant "1" *-- "0..*" Shop : owns
+Shop "1" *-- "0..*" Product : contains
+SavedCart "0..1" -- "1" User : belongs to
+SavedCart ..> Product : product ids and quantities
+User "1" -- "0..*" Order : places
+Order "1" *-- "1..*" OrderItem : contains
+OrderItem "0..*" --> "1" Product : purchased
+```
+
+### Database schema
+
+```mermaid
+erDiagram
+    USERS ||--o| MERCHANTS : "merchant account"
+    USERS ||--o| SAVED_CARTS : has
+    USERS |o--o{ ORDERS : places
+    MERCHANTS ||--o{ SHOPS : owns
+    SHOPS ||--o{ SHOP_TAGS : has
+    SHOPS ||--o{ PRODUCTS : contains
+    SAVED_CARTS ||--o{ SAVED_CART_ITEMS : contains
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : "appears in"
+
+    USERS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR username UK
+        VARCHAR password
+        VARCHAR role
+    }
+    MERCHANTS {
+        BIGINT id PK
+        VARCHAR name
+        BIGINT user_id FK,UK
+    }
+    SHOPS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR description
+        BIGINT merchant_id FK
+    }
+    SHOP_TAGS {
+        BIGINT shop_id FK
+        VARCHAR tag
+    }
+    PRODUCTS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR description
+        DOUBLE price
+        INTEGER inventory
+        INTEGER threshold
+        BIGINT version
+        BINARY image_bytes
+        VARCHAR image_content_type
+        BIGINT shop_id FK
+    }
+    SAVED_CARTS {
+        BIGINT id PK
+        BIGINT user_id FK,UK
+    }
+    SAVED_CART_ITEMS {
+        BIGINT cart_id FK
+        BIGINT product_id
+        INTEGER quantity
+    }
+    ORDERS {
+        BIGINT id PK
+        TIMESTAMP created_at
+        DOUBLE total
+        BIGINT user_id FK
+    }
+    ORDER_ITEMS {
+        BIGINT id PK
+        INTEGER quantity
+        DOUBLE price
+        BIGINT product_id FK
+        BIGINT order_id FK
+    }
+```
+
+`order_items.price` stores the unit price at the time of purchase, so order history and sales reports don't change when a merchant edits a price later.
+
+More detail is in the docs folder:
+- [UML](./docs/uml-model.md): the domain model with notes, the controller/service/repository layers, and the full route table.
+- [Database schema](./docs/database-schema.md): relationships and behaviour notes for each table.
+
+### Checkout
+
+`CheckoutService.checkoutCart()` is `@Transactional`. It validates every cart item (the product exists, the quantity is valid, and there's enough stock), then creates the `Order` and its `OrderItem`s, calculates the total and reduces inventory, all in one transaction. The saved cart is cleared only after checkout succeeds.
 
 ## Technology
 
-- **Java 21** and **Spring Boot 4.1.2**
-- Spring MVC, Thymeleaf, and Bootstrap for the web interface
-- Spring Data JPA / Hibernate for entities and persistence
-- H2 for local development and automated tests; PostgreSQL for the Azure production profile
-- Maven Wrapper (`mvnw` / `mvnw.cmd`) for builds and tests
+- **Java 21**, **Spring Boot 4.1.2**
+- Spring MVC, Thymeleaf and Bootstrap 5 for the web interface
+- Spring Security for login and roles
+- Spring Data JPA / Hibernate for persistence
+- H2 for local development and tests, PostgreSQL on Azure
+- Maven Wrapper (`mvnw` / `mvnw.cmd`)
 
-## Running Locally
+## Running locally
 
-**Prerequisite:** JDK 21. Verify with `java -version`.
-
-Clone the repository and enter the project directory:
+**Prerequisite:** JDK 21.
 
 ```bash
 git clone https://github.com/Peter-Tourkoyiannis/SYSC-4806-Group.git
 cd SYSC-4806-Group
 ```
 
-Start the application on **Windows (PowerShell)**:
+Windows (PowerShell):
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-Or on **macOS/Linux**:
+macOS/Linux:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-Then visit **http://localhost:8080/**. Choose **Merchant** to set up a shop and add products, or **Customer** to browse shops and test the cart-to-checkout flow. The local H2 database is in memory, so local demo data may need to be recreated after restarting the application.
+Open **http://localhost:8080/**, register an account (choose Merchant to sell or Customer to shop), and log in. The local H2 database is in memory, so accounts and data are lost when the app restarts. If you're still logged in from a previous run, log out or clear cookies for `localhost`.
 
-## Main Routes
+## Tests
 
-| Route | Purpose |
-|---|---|
-| `/` | Landing page |
-| `/merchant/home` | Merchant home and shop selection |
-| `/merchant/shops/new` | Create a shop |
-| `/merchant/shops/{shopId}/dashboard` | Manage a shop's products |
-| `/shops` | Browse and search shops |
-| `/shops/{id}` | Customer storefront |
-| `/shops/{shopId}/products/{productId}` | Product details and Add to cart |
-| `/cart` | Review and update cart |
-| `/checkout` | Review the purchase (GET) or place an order (POST) |
-| `/orders/{id}` | Order confirmation (owner only) |
-| `/orders` | My Orders (current user) |
-| `/orders/{id}/detail` | Itemized order details (owner only) |
-| `/merchant/shops/{shopId}/sales` | Sales for an owned shop |
-
-For the full controller and route list, see the [UML and application documentation](./docs/uml-model.md).
-
-## Checkout Design
-
-`CheckoutService.checkoutCart()` runs within a `@Transactional` boundary. It first validates all cart entries (product, quantity, and stock) and then creates `Order`/`OrderItem` records, calculates the total, and updates product inventory. Database changes roll back on unexpected transactional failures. The controller clears the session cart only after checkout succeeds; validation errors return the customer to the checkout view with the cart retained.
-
-## Order History and Merchant Sales
-
-Orders reference the authenticated user. Customer history is filtered by that user, and both confirmation and detail routes check ownership. Merchant sales are filtered by the purchased product's shop after verifying shop ownership. Revenue is calculated from stored unit prices and quantities, not current catalog prices. Orders from before account association may have no user; they are not exposed in customer history.
-
-## Automated Tests
-
-The repository includes Spring Boot / JUnit tests for merchant and shop workflows, product functionality, cart behavior, and checkout. Checkout tests cover successful order persistence and inventory deduction, insufficient stock, and empty-cart rejection.
-
-Run the test suite on **Windows**:
+The JUnit and Spring Boot tests cover repositories, merchant and shop flows, products and inventory tools, the cart service and controller, checkout (success, insufficient stock, empty cart), order history and sales access rules, and error pages.
 
 ```powershell
 .\mvnw.cmd test
 ```
 
-Or on **macOS/Linux**:
-
 ```bash
 ./mvnw test
 ```
 
-GitHub Actions is configured for CI and Azure deployment.
+## CI and deployment
 
-## Azure Deployment
+GitHub Actions runs the tests on pushes and pull requests to `main`. Pushes to `main` build the JAR and deploy it to Azure App Service.
 
-[Open the deployed Mini-Shopify application](https://4806-group-project-ebexg9h8ckanc0ar.canadacentral-01.azurewebsites.net/)
+On Azure the `prod` profile uses PostgreSQL and reads `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` from environment variables. Hibernate runs with `ddl-auto=update`. New non-null columns on tables that already have data may need a manual `ALTER TABLE` (see the [schema doc](./docs/database-schema.md)).
 
-The `prod` Spring profile uses PostgreSQL. Deployment configuration expects the environment variables `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. These are deployment settings, not required when running locally with H2.
+## Team
 
-## Documentation
-
-- [Milestone 2 UML diagrams](./docs/uml-model.md) — domain entities, application layers, and routes.
-- [Database schema](./docs/database-schema.md) — JPA-derived tables, keys, and relationships.
-
-See the repository's GitHub Issues and Project board for implementation tasks and milestone tracking.
+Project tasks and milestone tracking are on the repository's GitHub Issues and Project board.
