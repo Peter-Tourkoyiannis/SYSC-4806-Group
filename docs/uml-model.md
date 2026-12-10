@@ -1,16 +1,26 @@
-# UML Diagrams (Milestone 2)
+# UML Diagrams (Milestone 3 account and order changes)
 
-These diagrams reflect the code currently on `main`. Getters and setters are omitted.
+These diagrams include the account, order history and sales mappings. Other team changes must be reconciled against the final merged branch. Getters and setters are omitted.
 
 ## Domain model
 
 ```mermaid
 classDiagram
 
+class User {
+    <<Entity>>
+    - Long id
+    - String name
+    - String username
+    - String password
+    - Role role
+}
+
 class Merchant {
     <<Entity>>
     - Long id
     - String name
+    - User user
     - List~Shop~ shops
     + Merchant()
     + Merchant(String name)
@@ -47,6 +57,7 @@ class Order {
     - Long id
     - LocalDateTime createdAt
     - double total
+    - User user
     - List~OrderItem~ orderItems
     + Order()
     + addOrderItem(OrderItem item) void
@@ -73,6 +84,8 @@ class Cart {
     + getItemCount() int
 }
 
+User "0..1" -- "0..1" Merchant : account
+User "0..1" <-- "0..*" Order : purchaser
 Merchant "1" *-- "0..*" Shop : owns
 Shop "1" *-- "0..*" Product : contains
 Order "1" *-- "1..*" OrderItem : contains
@@ -136,8 +149,10 @@ class CartController {
 class CheckoutController {
     <<Controller>>
     + showCheckout(Model model) String
-    + placeOrder(Model model) String
-    + showOrder(Long id, Model model) String
+    + placeOrder(Model model, Authentication authentication) String
+    + showOrder(Long id, Model model, Authentication authentication) String
+    + showOrderHistory(Model model, Authentication authentication) String
+    + showOrderDetail(Long id, Model model, Authentication authentication) String
 }
 
 class CartModelAdvice {
@@ -147,7 +162,7 @@ class CartModelAdvice {
 
 class CheckoutService {
     <<Service>>
-    + checkoutCart(Map~Long, Integer~ cart) Order
+    + checkoutCart(Map~Long, Integer~ cart, User user) Order
 }
 
 class MerchantRepository {
@@ -167,6 +182,12 @@ class ProductRepository {
 
 class OrderRepository {
     <<Repository>>
+    + findByUser(User user) List~Order~
+}
+
+class OrderItemRepository {
+    <<Repository>>
+    + findByProduct_Shop_Id(Long shopId) List~OrderItem~
 }
 
 class Cart {
@@ -175,6 +196,7 @@ class Cart {
 
 ShopController --> ShopRepository
 ShopController --> ProductRepository
+MerchantShopController --> OrderItemRepository
 MerchantShopController --> MerchantRepository
 MerchantShopController --> ShopRepository
 ProductController --> ProductRepository
@@ -215,4 +237,7 @@ All repositories extend `JpaRepository<Entity, Long>`. `CheckoutService.checkout
 | CartController | GET | `/cart` | View cart |
 | CartController | POST | `/cart/add`, `/cart/update`, `/cart/remove` | Change cart contents |
 | CheckoutController | GET / POST | `/checkout` | Review cart / place order |
-| CheckoutController | GET | `/orders/{id}` | Order confirmation |
+| CheckoutController | GET | `/orders/{id}` | Order confirmation (owner only) |
+| CheckoutController | GET | `/orders` | Current user's order history |
+| CheckoutController | GET | `/orders/{id}/detail` | Order details (owner only) |
+| MerchantShopController | GET | `/merchant/shops/{shopId}/sales` | Sales for an owned shop |

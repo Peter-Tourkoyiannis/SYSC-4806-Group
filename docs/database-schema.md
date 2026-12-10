@@ -1,18 +1,29 @@
-# Milestone 2 Database Schema
+# Milestone 3 Database Schema (account and order mappings)
 
-This logical schema reflects the JPA entities and relationships in the Mini-Shopify application as of Milestone 2. Hibernate generates the physical database structure from those mappings; exact SQL column types may differ between H2 (local/tests) and PostgreSQL (Azure).
+This logical schema reflects the JPA entities and relationships in the Mini-Shopify application including account and order-history mappings. Hibernate generates the physical database structure from those mappings; exact SQL column types may differ between H2 (local/tests) and PostgreSQL (Azure).
 
 ```mermaid
 erDiagram
+    USERS |o--o{ ORDERS : places
+    USERS |o--o| MERCHANTS : account
     MERCHANTS ||--o{ SHOPS : owns
     SHOPS ||--o{ PRODUCTS : contains
     SHOPS ||--o{ SHOP_TAGS : has
     ORDERS ||--o{ ORDER_ITEMS : contains
     PRODUCTS ||--o{ ORDER_ITEMS : appears_in
 
+    USERS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR username UK
+        VARCHAR password
+        VARCHAR role
+    }
+
     MERCHANTS {
         BIGINT id PK
         VARCHAR name
+        BIGINT user_id FK
     }
 
     SHOPS {
@@ -43,6 +54,7 @@ erDiagram
         BIGINT id PK
         TIMESTAMP created_at
         DOUBLE total
+        BIGINT user_id FK
     }
 
     ORDER_ITEMS {
@@ -61,6 +73,9 @@ erDiagram
 - **Shop → Tags:** Shop tags are stored in the `shop_tags` element-collection table, whose `shop_id` references a shop. A shop can have multiple tags.
 - **Order → OrderItem:** One order can contain multiple order items; each order item references its parent order through `order_items.order_id`.
 - **Product → OrderItem:** One product may appear in multiple order items; each order item references the purchased product through `order_items.product_id`.
+
+- **User → Order:** A user can place many orders. Each newly placed order references its authenticated user through `orders.user_id`; old orders can remain unassociated.
+- **User → Merchant:** A merchant profile may reference one login account through the unique `merchants.user_id` column.
 
 ## Milestone 2 additions and behavior
 
