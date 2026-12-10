@@ -23,6 +23,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.servlet.ModelAndView;
 
 import java.util.Set;
 import java.util.List;
@@ -31,8 +32,7 @@ import java.util.stream.Collectors;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+import org.springframework.data.domain.Page;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -692,6 +693,34 @@ class MerchantShopFlowIntegrationTest {
         assertTrue(productIds.contains(soldOut.getId()));
         assertTrue(!productIds.contains(highStock.getId()));
         assertTrue(!productIds.contains(otherProduct.getId()));
+
+    }
+
+    @Test
+    void testStorefrontExcludesSoldOutProducts() throws Exception {
+
+        Merchant merchant = createMerchant("merchant1", "Test Merchant");
+
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), merchant));
+
+        Product inStock = createProduct("Laptop", 10, 5, shop);
+        Product lowStock = createProduct("Keyboard", 1, 5, shop);
+        Product soldOut = createProduct("Monitor", 0, 5, shop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        ModelAndView result = mockMvc.perform(get("/shops/{id}", shop.getId()).with(user("customer").roles("CUSTOMER"))).andExpect(status().isOk()).andExpect(view().name("storefront")).andExpect(model().attributeExists("products")).andReturn().getModelAndView();
+
+        assertNotNull(result);
+
+        Page<?> products = (Page<?>) result.getModel().get("products");
+        Set<Long> productIds = products.getContent().stream().map(product -> ((Product) product).getId()).collect(java.util.stream.Collectors.toSet());
+
+        assertEquals(2, products.getTotalElements());
+        assertTrue(productIds.contains(inStock.getId()));
+        assertTrue(productIds.contains(lowStock.getId()));
+        assertFalse(productIds.contains(soldOut.getId()));
 
     }
 
