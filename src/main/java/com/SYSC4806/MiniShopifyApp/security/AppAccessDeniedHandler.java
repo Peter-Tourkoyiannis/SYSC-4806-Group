@@ -37,6 +37,8 @@ public class AppAccessDeniedHandler implements AccessDeniedHandler {
         session.setAttribute(REQUIRED_ROLE, requiredRole(path, exception));
         if (exception instanceof CsrfException) {
             session.setAttribute(MESSAGE, "We couldn't verify this request. Return to the form and try again.");
+        } else if (path.startsWith("/orders/")) {
+            session.setAttribute(MESSAGE, "You do not have permission to view this order.");
         } else {
             session.removeAttribute(MESSAGE);
         }
@@ -60,7 +62,7 @@ public class AppAccessDeniedHandler implements AccessDeniedHandler {
         if ("A merchant account is required.".equals(exception.getMessage())) {
             return "MERCHANT PROFILE";
         }
-        if (path.matches("/merchant/shops/\\d+/(dashboard|edit)(\\?.*)?")) {
+        if (path.matches("/merchant/shops/\\d+/(dashboard|edit|sales)(\\?.*)?")) {
             return "SHOP OWNER";
         }
         return "MERCHANT";
