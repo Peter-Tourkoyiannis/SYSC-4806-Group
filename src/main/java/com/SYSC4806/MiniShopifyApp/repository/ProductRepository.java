@@ -19,8 +19,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p WHERE p.shop.id = :shopId " + "AND p.inventory <= p.threshold")
     List<Product> findLowStockProductsByShopId(@Param("shopId") Long shopId);
 
-    Page<Product> findByShop_IdAndNameContainingIgnoreCase(Long shopId, String name, Pageable pageable);
-
     Page<Product> findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(Long shopId, String name, int inventory, Pageable pageable);
 
 }

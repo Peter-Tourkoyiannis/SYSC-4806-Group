@@ -18,7 +18,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Sort;
 
-import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -209,20 +208,6 @@ class ProductRepositoryTest {
     }
 
     @Test
-    void searchInShopReturnsOnlyThatShopsProducts() {
-        Shop a = shopRepository.save(new Shop("A", "d", new HashSet<>(), null));
-        Shop b = shopRepository.save(new Shop("B", "d", new HashSet<>(), null));
-        productRepository.save(product(a, "Laptop"));
-        productRepository.save(product(b, "Laptop Bag"));
-
-        Page<Product> result = productRepository.findByShop_IdAndNameContainingIgnoreCase(
-                a.getId(), "lap", PageRequest.of(0, 9));
-
-        assertEquals(1, result.getTotalElements());
-        assertEquals("Laptop", result.getContent().get(0).getName());
-    }
-
-    @Test
     void testExcludeSoldOutProducts() {
 
         Merchant merchant = merchantRepository.save(new Merchant("Test Merchant"));
@@ -367,18 +352,6 @@ class ProductRepositoryTest {
         assertEquals("Product C", secondPage.getContent().get(0).getName());
         assertFalse(firstPage.isLast());
         assertTrue(secondPage.isLast());
-
-    }
-
-    //helper method for testing
-    private Product product(Shop shop, String name) {
-        Product p = new Product();
-        p.setName(name);
-        p.setDescription("test");
-        p.setPrice(10.0);
-        p.setInventory(5);
-        p.setShop(shop);
-        return p;
 
     }
 }
