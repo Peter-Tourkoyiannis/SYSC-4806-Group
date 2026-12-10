@@ -1,9 +1,11 @@
 package com.SYSC4806.MiniShopifyApp.service;
+
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 import com.SYSC4806.MiniShopifyApp.repository.OrderRepository;
 import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Order;
 import com.SYSC4806.MiniShopifyApp.model.OrderItem;
+import com.SYSC4806.MiniShopifyApp.model.User;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.util.Map;
@@ -18,9 +20,12 @@ public class CheckoutService {
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
     }
-    
+
     @Transactional
-    public Order checkoutCart(Map<Long, Integer> cart) {
+    public Order checkoutCart(Map<Long, Integer> cart, User user) {
+        if (user == null || user.getId() == null) {
+            throw new IllegalArgumentException("A user account is required.");
+        }
         if (cart.isEmpty()) {
             throw new IllegalArgumentException("Cart cannot be empty!");
         }
@@ -60,6 +65,7 @@ public class CheckoutService {
         }
 
         order.setTotal(orderTotal);
+        order.setUser(user);
         return orderRepository.save(order);
     }
 }

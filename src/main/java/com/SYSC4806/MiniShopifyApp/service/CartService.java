@@ -111,7 +111,7 @@ public class CartService {
     }
 
     public Order checkout(String username) {
-        Order order = checkoutService.checkoutCart(getItems(username));
+        Order order = checkoutService.checkoutCart(getItems(username), findUser(username));
 
         clear(username);
 
