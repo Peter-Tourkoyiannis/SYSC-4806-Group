@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -82,5 +84,124 @@ class ProductRepositoryTest {
         assertEquals(999.99, foundProduct.getPrice(), 0.001);
         assertEquals(10, foundProduct.getInventory());
         assertEquals(shopId, foundProduct.getShop().getId());
+    }
+
+    @Test
+    void testLowStockProducts() {
+
+        Merchant merchant = merchantRepository.save(new Merchant("Test Merchant"));
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), merchant));
+
+        Product below = createProduct("Below Threshold", 3, 5, shop);
+        Product equal = createProduct("Equal Threshold", 5, 5, shop);
+        Product above = createProduct("Above Threshold", 10, 5, shop);
+        Product soldOut = createProduct("Sold Out", 0, 5, shop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Product> products = productRepository.findLowStockProductsByShopId(shop.getId());
+        Set<Long> productIds = products.stream().map(Product::getId).collect(Collectors.toSet());
+
+        assertEquals(3, products.size());
+        assertTrue(productIds.contains(below.getId()));
+        assertTrue(productIds.contains(equal.getId()));
+        assertFalse(productIds.contains(above.getId()));
+        assertTrue(productIds.contains(soldOut.getId()));
+
+    }
+
+    @Test
+    void testLowStockProductsByShop() {
+
+        Merchant firstMerchant = merchantRepository.save(new Merchant("First Merchant"));
+        Merchant secondMerchant = merchantRepository.save(new Merchant("Second Merchant"));
+
+        Shop firstShop = shopRepository.save(new Shop("First Shop", "Description", Set.of(), firstMerchant));
+        Shop secondShop = shopRepository.save(new Shop("Second Shop", "Description", Set.of(), secondMerchant));
+
+        Product firstProduct = createProduct("First Product", 2, 5, firstShop);
+        Product secondProduct = createProduct("Second Product", 3, 5, secondShop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Product> products = productRepository.findLowStockProductsByShopId(firstShop.getId());
+
+        assertEquals(1, products.size());
+        assertEquals(firstProduct.getId(), products.get(0).getId());
+        assertNotEquals(secondProduct.getId(), products.get(0).getId());
+
+    }
+
+    @Test
+    void testIndividualProductThresholds() {
+
+        Merchant merchant = merchantRepository.save(new Merchant("Test Merchant"));
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), merchant));
+
+        Product firstProduct = createProduct("First Product", 7, 5, shop);
+        Product secondProduct = createProduct("Second Product", 7, 10, shop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Product> products = productRepository.findLowStockProductsByShopId(shop.getId());
+
+        assertEquals(1, products.size());
+        assertEquals(secondProduct.getId(), products.get(0).getId());
+        assertNotEquals(firstProduct.getId(), products.get(0).getId());
+
+    }
+
+    @Test
+    void testNoLowStockProducts() {
+
+        Merchant merchant = merchantRepository.save(new Merchant("Test Merchant"));
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), merchant));
+
+        createProduct("First Product", 10, 5, shop);
+        createProduct("Second Product", 20, 5, shop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Product> products = productRepository.findLowStockProductsByShopId(shop.getId());
+
+        assertTrue(products.isEmpty());
+
+    }
+
+    @Test
+    void testThresholdPersistence() {
+
+        Merchant merchant = merchantRepository.save(new Merchant("Test Merchant"));
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), merchant));
+
+        Product product = createProduct("Laptop", 10, 15, shop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product foundProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(15, foundProduct.getThreshold());
+
+    }
+
+    // Helper(s)
+
+    private Product createProduct(String name, int inventory, int threshold, Shop shop) {
+
+        Product product = new Product();
+        product.setName(name);
+        product.setDescription("Test product");
+        product.setPrice(10.00);
+        product.setInventory(inventory);
+        product.setThreshold(threshold);
+        product.setShop(shop);
+
+        return productRepository.save(product);
+
     }
 }

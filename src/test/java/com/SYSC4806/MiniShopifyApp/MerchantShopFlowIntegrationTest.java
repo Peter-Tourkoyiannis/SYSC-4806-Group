@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Set;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -425,9 +427,293 @@ class MerchantShopFlowIntegrationTest {
                 .andExpect(content().contentType("image/png"));
     }
 
+    @Test
+    void testRestockProduct() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "5").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/merchant/shops/" + shop.getId() + "/dashboard"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product updatedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(15, updatedProduct.getInventory());
+        assertEquals(5, updatedProduct.getThreshold());
+
+    }
+
+    @Test
+    void testRestockSoldOutProduct() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 0, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "10").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/merchant/shops/" + shop.getId() + "/dashboard"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product updatedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(10, updatedProduct.getInventory());
+        assertEquals(5, updatedProduct.getThreshold());
+
+        assertTrue(productRepository.findLowStockProductsByShopId(shop.getId()).isEmpty());
+
+    }
+
+    @Test
+    void testRestockZeroQuantity() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "0").param("version", product.getVersion().toString())).andExpect(status().isBadRequest());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(10, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testRestockNegativeQuantity() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "-5").param("version", product.getVersion().toString())).andExpect(status().isBadRequest());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(10, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testRestockInventoryOverflow() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", Integer.MAX_VALUE - 5, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "10").param("version", product.getVersion().toString())).andExpect(status().isBadRequest());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(Integer.MAX_VALUE - 5, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testUpdateThreshold() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/threshold", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("threshold", "15").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/merchant/shops/" + shop.getId() + "/dashboard"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product updatedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(15, updatedProduct.getThreshold());
+        assertEquals(10, updatedProduct.getInventory());
+        assertEquals(1, productRepository.findLowStockProductsByShopId(shop.getId()).size());
+
+    }
+
+    @Test
+    void testNegativeThreshold() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/threshold", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("threshold", "-5").param("version", product.getVersion().toString())).andExpect(status().isBadRequest());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(5, unchangedProduct.getThreshold());
+        assertEquals(10, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testZeroThreshold() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/threshold", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("threshold", "0").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/merchant/shops/" + shop.getId() + "/dashboard"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product updatedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(0, updatedProduct.getThreshold());
+        assertEquals(10, updatedProduct.getInventory());
+
+    }
+
+    @Test
+    void testUnauthorizedRestock() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        createMerchant("other", "Other");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("other").roles("MERCHANT")).with(csrf()).param("quantity", "5").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/access-denied"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(10, unchangedProduct.getInventory());
+        assertEquals(5, unchangedProduct.getThreshold());
+
+    }
+
+    @Test
+    void testUnauthorizedThresholdUpdate() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        createMerchant("other", "Other");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+
+        mockMvc.perform(post("/merchant/products/{id}/threshold", product.getId()).with(user("other").roles("MERCHANT")).with(csrf()).param("threshold", "15").param("version", product.getVersion().toString())).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/access-denied"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(5, unchangedProduct.getThreshold());
+        assertEquals(10, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testRestockVersionConflict() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+        Long outdatedVersion = product.getVersion();
+
+        product.setInventory(20);
+        productRepository.saveAndFlush(product);
+
+        mockMvc.perform(post("/merchant/products/{id}/restock", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("quantity", "5").param("version", outdatedVersion.toString())).andExpect(status().isConflict());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(20, unchangedProduct.getInventory());
+        assertEquals(5, unchangedProduct.getThreshold());
+
+    }
+
+    @Test
+    void testThresholdVersionConflict() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Product product = createProduct("Laptop", 10, 5, shop);
+        Long outdatedVersion = product.getVersion();
+
+        product.setThreshold(10);
+        productRepository.saveAndFlush(product);
+
+        mockMvc.perform(post("/merchant/products/{id}/threshold", product.getId()).with(user("owner").roles("MERCHANT")).with(csrf()).param("threshold", "15").param("version", outdatedVersion.toString())).andExpect(status().isConflict());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Product unchangedProduct = productRepository.findById(product.getId()).orElseThrow();
+
+        assertEquals(10, unchangedProduct.getThreshold());
+        assertEquals(10, unchangedProduct.getInventory());
+
+    }
+
+    @Test
+    void testDashboardLowStockProducts() throws Exception {
+
+        Merchant owner = createMerchant("owner", "Owner");
+        Merchant other = createMerchant("other", "Other");
+        Shop shop = shopRepository.save(new Shop("Test Shop", "Description", Set.of(), owner));
+        Shop otherShop = shopRepository.save(new Shop("Other Shop", "Description", Set.of(), other));
+
+        Product lowStock = createProduct("Laptop", 3, 5, shop);
+        Product equalStock = createProduct("Keyboard", 5, 5, shop);
+        Product highStock = createProduct("Monitor", 10, 5, shop);
+        Product soldOut = createProduct("Mouse", 0, 5, shop);
+        Product otherProduct = createProduct("Tablet", 2, 5, otherShop);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        MvcResult result = mockMvc.perform(get("/merchant/shops/{id}/dashboard", shop.getId()).with(user("owner").roles("MERCHANT"))).andExpect(status().isOk()).andExpect(view().name("shop-dashboard")).andExpect(model().attribute("underStockThresholdProducts", hasSize(3))).andReturn();
+
+        List<?> products = (List<?>) result.getModelAndView().getModel().get("underStockThresholdProducts");
+        Set<Long> productIds = products.stream().map(product -> ((Product) product).getId()).collect(Collectors.toSet());
+
+        assertTrue(productIds.contains(lowStock.getId()));
+        assertTrue(productIds.contains(equalStock.getId()));
+        assertTrue(productIds.contains(soldOut.getId()));
+        assertTrue(!productIds.contains(highStock.getId()));
+        assertTrue(!productIds.contains(otherProduct.getId()));
+
+    }
+
+    // Helpers
+
     private Merchant createMerchant(String username, String name) {
         User user = userRepository.save(new User(
                 name, username, passwordEncoder.encode("password123"), User.Role.MERCHANT));
         return merchantRepository.save(new Merchant(name, user));
+    }
+
+    private Product createProduct(String name, int inventory, int threshold, Shop shop) {
+
+        Product product = new Product();
+        product.setName(name);
+        product.setDescription("Test product");
+        product.setPrice(10.00);
+        product.setInventory(inventory);
+        product.setThreshold(threshold);
+        product.setShop(shop);
+
+        return productRepository.saveAndFlush(product);
+
     }
 }

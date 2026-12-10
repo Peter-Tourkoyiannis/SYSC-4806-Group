@@ -142,4 +142,21 @@ public class CartControllerTest {
 
         assertTrue(cart.getItems().isEmpty());
     }
+
+    @Test
+    void testAddSoldOutProduct() throws Exception {
+
+        Product product = new Product();
+        product.setId(2L);
+        product.setName("Sold Out Laptop");
+        product.setPrice(900);
+        product.setInventory(0);
+
+        when(productRepository.findById(2L)).thenReturn(Optional.of(product));
+            mockMvc.perform(post("/cart/add").param("productId", "2").param("quantity", "1")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/cart")).andExpect(flash().attribute("error", "Not enough stock"));
+            assertTrue(cart.getItems().isEmpty());
+        verify(productRepository).findById(2L);
+
+    }
+
 }
