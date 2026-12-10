@@ -65,8 +65,8 @@ public class ShopController {
             case "price-desc" -> Sort.by("price").descending();
             default -> Sort.by("name").ascending();
         };
-        Page<Product> products = productRepository.findByShop_IdAndNameContainingIgnoreCase(
-                id, q.trim(), PageRequest.of(Math.max(page, 0), 9, order));
+
+        Page<Product> products = productRepository.findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(id, q.trim(), 0, PageRequest.of(Math.max(page, 0), 9, order));
 
         model.addAttribute("shop", shop);
         model.addAttribute("products", products);

@@ -19,6 +19,10 @@ import org.springframework.ui.Model;
 import org.springframework.dao.OptimisticLockingFailureException;
 import java.util.Objects;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import com.SYSC4806.MiniShopifyApp.model.Merchant;
+import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 
 import java.io.IOException;
 
@@ -28,12 +32,14 @@ public class ProductController {
 
     private final ProductRepository productRepository;
     private final ShopRepository shopRepository;
+    private final MerchantRepository merchantRepository;
 
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
 
-    public ProductController(ProductRepository productRepository, ShopRepository shopRepository) {
+    public ProductController(ProductRepository productRepository, ShopRepository shopRepository, MerchantRepository merchantRepository) {
         this.productRepository = productRepository;
         this.shopRepository = shopRepository;
+        this.merchantRepository = merchantRepository;
     }
 
     @PostMapping("/shops/{shopId}/products")
@@ -154,6 +160,45 @@ public class ProductController {
         return redirectToDashboard(shopId);
     }
 
+    @PostMapping("/products/{id}/restock")
+    public String restockProduct(@PathVariable Long id, @RequestParam int quantity, @RequestParam Long version, Authentication authentication) {
+
+        if (quantity <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Restock quantity must be positive.");
+        }
+
+        Product product = findProduct(id);
+        validateOwnership(product, authentication);
+        validateVersion(product, version);
+
+        Long shopId = product.getShop().getId();
+
+        if (quantity > Integer.MAX_VALUE - product.getInventory()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inventory limit exceeded.");
+        }
+
+        product.setInventory(product.getInventory() + quantity);
+        saveProduct(product);
+        return redirectToDashboard(shopId);
+    }
+
+    @PostMapping("/products/{id}/threshold")
+    public String updateThreshold(@PathVariable Long id, @RequestParam int threshold, @RequestParam Long version, Authentication authentication) {
+
+        if (threshold < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Threshold cannot be negative.");
+        }
+
+        Product product = findProduct(id);
+        validateOwnership(product, authentication);
+        validateVersion(product, version);
+        Long shopId = product.getShop().getId();
+        product.setThreshold(threshold);
+        saveProduct(product);
+        return redirectToDashboard(shopId);
+
+    }
+
     // Helpers
     private void validateProduct(String name, String description, double price, int inventory) {
 
@@ -213,6 +258,15 @@ public class ProductController {
 
     private Product findProduct(Long id) {
         return productRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+    }
+
+    private void validateOwnership(Product product, Authentication authentication) {
+
+        Merchant merchant = merchantRepository.findByUser_UsernameIgnoreCase(authentication.getName()).orElseThrow(() -> new AccessDeniedException("A merchant account is required."));
+
+        if (!merchant.getId().equals(product.getShop().getMerchant().getId())) {
+            throw new AccessDeniedException("You do not own this product.");
+        }
     }
 
 }
