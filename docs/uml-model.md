@@ -1,6 +1,6 @@
-# UML Diagrams (Milestone 2)
+# UML Diagrams (Milestone 3)
 
-These diagrams reflect the code currently on `main`. Getters and setters are omitted.
+These diagrams extend the Milestone 2 model with the inventory tools and storefront search changes. Getters and setters are omitted.
 
 ## Domain model
 
@@ -35,6 +35,7 @@ class Product {
     - String description
     - double price
     - int inventory
+    - int threshold
     - Long version
     - byte[] imageBytes
     - String imageContentType
@@ -81,6 +82,7 @@ Cart ..> Product : holds ids and quantities
 ```
 
 Notes:
+- `Product.threshold` defines the low-stock threshold for each product and defaults to 5. A product is considered low stock when its inventory is less than or equal to its threshold.
 - `Product.version` is a JPA `@Version` field, used for optimistic locking when stock changes.
 - `OrderItem.price` stores the price at the time of purchase, so later price changes don't affect past orders.
 - `Cart` is not a database entity. It lives in the HTTP session and maps product IDs to quantities.
@@ -99,7 +101,7 @@ class HomeController {
 class ShopController {
     <<Controller>>
     + listShops(String q, Model model) String
-    + storefront(Long id, Model model) String
+    + storefront(Long id, String q, int page, String sort, Model model) String
     + productDetails(Long shopId, Long productId, Model model) String
 }
 
@@ -110,7 +112,7 @@ class MerchantShopController {
     + createMerchant(MerchantForm form) String
     + showCreateShopForm(String merchantName, Model model) String
     + createShop(ShopForm form) String
-    + shopDashboard(Long shopId, Model model) String
+    + shopDashboard(Long shopId, Authentication authentication, Model model) String
     + showEditShopForm(Long shopId, Model model) String
     + editShop(Long shopId, EditShopForm form) String
 }
@@ -123,6 +125,8 @@ class ProductController {
     + editProduct(Long id, ..., Long version) String
     + deleteProduct(Long id, Long version) String
     + updateStock(Long id, int inventory, Long version) String
+    + restockProduct(Long id, int quantity, Long version, Authentication authentication) String
+    + updateThreshold(Long id, int threshold, Long version, Authentication authentication) String
 }
 
 class CartController {
@@ -150,6 +154,11 @@ class CheckoutService {
     + checkoutCart(Map~Long, Integer~ cart) Order
 }
 
+class ProductService {
+    <<Service>>
+    + getLowStockProductsByShopId(Long shopId) List~Product~
+}
+
 class MerchantRepository {
     <<Repository>>
     + findAllByNameIgnoreCase(String name) List~Merchant~
@@ -163,6 +172,9 @@ class ShopRepository {
 
 class ProductRepository {
     <<Repository>>
+    + findLowStockProductsByShopId(Long shopId) List~Product~
+    + findByShop_IdAndNameContainingIgnoreCase(Long shopId, String name, Pageable pageable) Page~Product~
+    + findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(Long shopId, String name, int inventory, Pageable pageable) Page~Product~
 }
 
 class OrderRepository {
@@ -177,8 +189,11 @@ ShopController --> ShopRepository
 ShopController --> ProductRepository
 MerchantShopController --> MerchantRepository
 MerchantShopController --> ShopRepository
+MerchantShopController --> ProductService
+ProductService --> ProductRepository
 ProductController --> ProductRepository
 ProductController --> ShopRepository
+ProductController --> MerchantRepository
 CartController --> Cart
 CartController --> ProductRepository
 CartModelAdvice --> Cart
@@ -198,7 +213,7 @@ All repositories extend `JpaRepository<Entity, Long>`. `CheckoutService.checkout
 |---|---|---|---|
 | HomeController | GET | `/` | Landing page |
 | ShopController | GET | `/shops?q=` | List shops, search by name or tag |
-| ShopController | GET | `/shops/{id}` | Storefront |
+| ShopController | GET | `/shops/{id}` | Storefront with in-stock products, search, sorting and pagination |
 | ShopController | GET | `/shops/{shopId}/products/{productId}` | Product details |
 | MerchantShopController | GET | `/merchant/home?merchantName=` | Merchant home, lists their shops |
 | MerchantShopController | GET | `/merchant/new` | Create merchant form |
@@ -212,6 +227,8 @@ All repositories extend `JpaRepository<Entity, Long>`. `CheckoutService.checkout
 | ProductController | GET / POST | `/merchant/products/{id}/edit` | Edit product |
 | ProductController | POST | `/merchant/products/{id}/delete` | Delete product |
 | ProductController | POST | `/merchant/products/{id}/stock` | Update inventory |
+| ProductController | POST | `/merchant/products/{id}/restock` | Increase product inventory |
+| ProductController | POST | `/merchant/products/{id}/threshold` | Update product low-stock threshold |
 | CartController | GET | `/cart` | View cart |
 | CartController | POST | `/cart/add`, `/cart/update`, `/cart/remove` | Change cart contents |
 | CheckoutController | GET / POST | `/checkout` | Review cart / place order |
