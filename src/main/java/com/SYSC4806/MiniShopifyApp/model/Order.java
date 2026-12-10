@@ -44,6 +44,10 @@ public class Order {
         orderItem.setOrder(this);
     }
 
+    public List<OrderItem> getOrderItems() {
+        return orderItems;
+    }
+
     public User getUser() {
         return user;
     }

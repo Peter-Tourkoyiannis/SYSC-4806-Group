@@ -23,6 +23,9 @@ public class CheckoutService {
 
     @Transactional
     public Order checkoutCart(Map<Long, Integer> cart, User user) {
+        if (user == null || user.getId() == null) {
+            throw new IllegalArgumentException("A user account is required.");
+        }
         if (cart.isEmpty()) {
             throw new IllegalArgumentException("Cart cannot be empty!");
         }

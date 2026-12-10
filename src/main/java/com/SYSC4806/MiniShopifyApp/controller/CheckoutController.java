@@ -1,5 +1,8 @@
 package com.SYSC4806.MiniShopifyApp.controller;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import java.util.Comparator;
 import com.SYSC4806.MiniShopifyApp.service.CheckoutService;
 import com.SYSC4806.MiniShopifyApp.repository.OrderRepository;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
@@ -16,6 +19,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import com.SYSC4806.MiniShopifyApp.cart.Cart;
 
@@ -41,17 +46,35 @@ public class CheckoutController {
 
     @GetMapping("/orders/{id}")
     public String showOrder(@PathVariable Long id, Model model, Authentication authentication) {
-        Order order = orderRepository.findById(id).orElseThrow();
+        model.addAttribute("order", requireOwnedOrder(id, authentication));
+        return "order-confirmation";
+    }
+
+    @GetMapping("/orders/{id}/detail")
+    public String showOrderDetail(@PathVariable Long id, Model model, Authentication authentication) {
+        model.addAttribute("order", requireOwnedOrder(id, authentication));
+        return "order-detail";
+    }
+
+    private Order requireOwnedOrder(Long id, Authentication authentication) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
         User user = userRepository.findByUsernameIgnoreCase(authentication.getName())
                 .orElseThrow(() -> new AccessDeniedException("A user account is required."));
-        if (order.getUser() == null) {
-            throw new AccessDeniedException("A user account is required.");
-        }
-        if (!(order.getUser().getId().equals(user.getId()))) {
+        if (order.getUser() == null || !order.getUser().getId().equals(user.getId())) {
             throw new AccessDeniedException("Not authorized to view order!");
         }
-        model.addAttribute("order", order);
-        return "order-confirmation";
+        return order;
+    }
+
+    @GetMapping("/orders")
+    public String showOrderHistory(Model model, Authentication authentication) {
+        User user = userRepository.findByUsernameIgnoreCase(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("A user account is required."));
+        List<Order> orderHistory = orderRepository.findByUser(user);
+        orderHistory.sort(Comparator.comparing(Order::getCreatedAt).reversed());
+        model.addAttribute("orderHistory", orderHistory);
+        return "my-orders";
     }
 
     @GetMapping("/checkout")
