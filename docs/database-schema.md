@@ -1,6 +1,6 @@
-# Milestone 2 Database Schema
+# Milestone 3 Database Schema
 
-This logical schema reflects the JPA entities and relationships in the Mini-Shopify application as of Milestone 2. Hibernate generates the physical database structure from those mappings; exact SQL column types may differ between H2 (local/tests) and PostgreSQL (Azure).
+This logical schema reflects the JPA entities and relationships in the Mini-Shopify application with the Milestone 3 inventory tools additions to the Milestone 2 schema. Hibernate generates the physical database structure from those mappings; exact SQL column types may differ between H2 (local/tests) and PostgreSQL (Azure).
 
 ```mermaid
 erDiagram
@@ -28,6 +28,7 @@ erDiagram
         VARCHAR description
         DOUBLE price
         INTEGER inventory
+        INTEGER threshold
         BIGINT version
         BINARY image_bytes
         VARCHAR image_content_type
@@ -62,11 +63,14 @@ erDiagram
 - **Order → OrderItem:** One order can contain multiple order items; each order item references its parent order through `order_items.order_id`.
 - **Product → OrderItem:** One product may appear in multiple order items; each order item references the purchased product through `order_items.product_id`.
 
-## Milestone 2 additions and behavior
+## Milestone 2 and 3 additions and behavior
 
 - **Orders:** The `orders` table stores an order's generated ID, creation timestamp (`created_at`), and total.
 - **Order items:** The `order_items` table stores the quantity, the purchase-time unit price, and foreign keys to both the order and product. Saving a new `Order` persists its associated `OrderItem` entities via `CascadeType.PERSIST`.
 - **Inventory:** The `products.inventory` column is reduced when checkout succeeds. The checkout service is `@Transactional`, so database updates are committed together or rolled back on a transaction failure.
+- **Low-stock thresholds:** The `products.threshold` column stores the individual low-stock threshold for each product. It is non-nullable and defaults to 5. Products with inventory less than or equal to their threshold are displayed in the merchant's low-stock panel.
+- **Restocking:** Merchants can increase product inventory by specifying a positive restock quantity.
+- **Sold-out products:** Products with zero inventory are excluded from customer storefronts and cannot be added to the shopping cart.
 - **Optimistic locking:** `products.version` is mapped with JPA `@Version` to detect conflicting updates.
 - **Product images:** `products.image_bytes` and `products.image_content_type` store the image data and MIME type. The binary column's exact SQL type is database-specific.
 - **Session cart:** `Cart` is `@SessionScope` and keeps product IDs and quantities in memory for each HTTP session. It is **not** a database table. The cart is cleared after a successful checkout, outside the database transaction.
