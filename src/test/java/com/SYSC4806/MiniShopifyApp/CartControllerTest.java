@@ -1,18 +1,19 @@
 package com.SYSC4806.MiniShopifyApp;
 
-import com.SYSC4806.MiniShopifyApp.cart.Cart;
+import com.SYSC4806.MiniShopifyApp.service.CartService;
 import com.SYSC4806.MiniShopifyApp.controller.CartController;
 import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -20,14 +21,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class CartControllerTest {
 
     private MockMvc mockMvc;
-    private Cart cart;
+    private CartService cartService;
     private ProductRepository productRepository;
+    private Authentication authentication;
+
+    private static final String USERNAME = "john";
 
     @BeforeEach
     void setUp() {
-        cart = new Cart();
 
+        cartService = mock(CartService.class);
         productRepository = mock(ProductRepository.class);
+        authentication = mock(Authentication.class);
+
+        when(authentication.getName()).thenReturn(USERNAME);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of());
 
         Product product = new Product();
         product.setId(1L);
@@ -39,7 +49,7 @@ public class CartControllerTest {
                 .thenReturn(Optional.of(product));
 
         mockMvc = MockMvcBuilders.standaloneSetup(
-                new CartController(cart, productRepository)
+                new CartController(cartService, productRepository)
         ).build();
     }
 
@@ -47,99 +57,128 @@ public class CartControllerTest {
     void testAddToCart() throws Exception {
 
         mockMvc.perform(post("/cart/add")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "2"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/cart"));
 
-        assertEquals(2, cart.getItems().get(1L));
+        verify(cartService).add(USERNAME, 1L, 2);
     }
 
     @Test
     void testAddSameProductTwice() throws Exception {
-        cart.add(1L, 2);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of(1L, 2));
 
         mockMvc.perform(post("/cart/add")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "3"))
-                .andExpect(status().is3xxRedirection());
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/cart"));
 
-        assertEquals(5, cart.getItems().get(1L));
+        verify(cartService).add(USERNAME, 1L, 3);
     }
 
     @Test
     void testAddExceedsStock() throws Exception {
-        cart.add(1L, 3);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of(1L, 3));
 
         mockMvc.perform(post("/cart/add")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "4"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("error", "Not enough stock"));
+                .andExpect(flash().attribute(
+                        "error", "Not enough stock"));
 
-        assertEquals(3, cart.getItems().get(1L));
+        verify(cartService, never())
+                .add(anyString(), anyLong(), anyInt());
     }
 
     @Test
     void testAddInvalidQuantity() throws Exception {
+
         mockMvc.perform(post("/cart/add")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "-2"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("error", "Invalid quantity"));
+                .andExpect(flash().attribute(
+                        "error", "Invalid quantity"));
 
-        assertTrue(cart.getItems().isEmpty());
+        verify(cartService, never())
+                .add(anyString(), anyLong(), anyInt());
     }
 
     @Test
     void testAddNonexistentProduct() throws Exception {
+
         when(productRepository.findById(99L))
                 .thenReturn(Optional.empty());
 
         mockMvc.perform(post("/cart/add")
+                        .principal(authentication)
                         .param("productId", "99")
                         .param("quantity", "1"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("error", "Product not found"));
+                .andExpect(flash().attribute(
+                        "error", "Product not found"));
 
-        assertTrue(cart.getItems().isEmpty());
+        verify(cartService, never())
+                .add(anyString(), anyLong(), anyInt());
     }
 
     @Test
     void testUpdateCart() throws Exception {
-        cart.add(1L, 2);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of(1L, 2));
 
         mockMvc.perform(post("/cart/update")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "4"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/cart"));
 
-        assertEquals(4, cart.getItems().get(1L));
+        verify(cartService).update(USERNAME, 1L, 4);
     }
 
     @Test
     void testUpdateExceedsStock() throws Exception {
-        cart.add(1L, 2);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of(1L, 2));
 
         mockMvc.perform(post("/cart/update")
+                        .principal(authentication)
                         .param("productId", "1")
                         .param("quantity", "6"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("error", "Not enough stock"));
+                .andExpect(flash().attribute(
+                        "error", "Not enough stock"));
 
-        assertEquals(2, cart.getItems().get(1L));
+        verify(cartService, never())
+                .update(anyString(), anyLong(), anyInt());
     }
 
     @Test
     void testRemoveFromCart() throws Exception {
-        cart.add(1L, 2);
+
+        when(cartService.getItems(USERNAME))
+                .thenReturn(Map.of(1L, 2));
 
         mockMvc.perform(post("/cart/remove")
+                        .principal(authentication)
                         .param("productId", "1"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/cart"));
 
-        assertTrue(cart.getItems().isEmpty());
+        verify(cartService).remove(USERNAME, 1L);
     }
 }
