@@ -13,6 +13,9 @@ public class Product {
     private double price;
     private int inventory;
 
+    @Column(nullable = false, columnDefinition = "integer default 5")
+    private int threshold = 5;
+
     @Version
     private Long version;
 
@@ -44,4 +47,7 @@ public class Product {
     public String getImageContentType() { return imageContentType; }
     public void setImageContentType(String imageContentType) { this.imageContentType = imageContentType; }
     public Long getVersion() { return version; }
+    public int getThreshold() { return threshold; }
+    public void setThreshold(int threshold) { this.threshold = threshold; }
+
 }

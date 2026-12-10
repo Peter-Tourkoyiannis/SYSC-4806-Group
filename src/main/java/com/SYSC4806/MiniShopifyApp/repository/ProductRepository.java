@@ -1,8 +1,9 @@
 package com.SYSC4806.MiniShopifyApp.repository;
+
 import org.springframework.data.jpa.repository.JpaRepository;
-
 import com.SYSC4806.MiniShopifyApp.model.Product;
-
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
@@ -11,4 +12,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByShop_IdAndNameIgnoreCaseAndIdNot(Long shopId, String name, Long id);
 
     List<Product> findByShop_Id(Long shopId);
+
+    @Query("SELECT p FROM Product p WHERE p.shop.id = :shopId " + "AND p.inventory <= p.threshold")
+    List<Product> findLowStockProductsByShopId(@Param("shopId") Long shopId);
+
 }

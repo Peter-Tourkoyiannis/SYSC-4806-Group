@@ -1,7 +1,6 @@
 package com.SYSC4806.MiniShopifyApp.controller;
 
 import com.SYSC4806.MiniShopifyApp.model.Merchant;
-import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.model.Shop;
 import com.SYSC4806.MiniShopifyApp.repository.OrderItemRepository;
 import com.SYSC4806.MiniShopifyApp.repository.MerchantRepository;
@@ -21,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import com.SYSC4806.MiniShopifyApp.service.ProductService;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -35,15 +35,19 @@ public class MerchantShopController {
     private final OrderItemRepository orderItemRepository;
     private final ProductRepository productRepository;
     private final ShopRepository shopRepository;
+    private final ProductService productService;
 
     public MerchantShopController(MerchantRepository merchantRepository,
                                   OrderItemRepository orderItemRepository,
                                   ProductRepository productRepository,
-                                  ShopRepository shopRepository) {
+                                  ShopRepository shopRepository,
+                                  ProductService productService) {
+
         this.merchantRepository = merchantRepository;
         this.orderItemRepository = orderItemRepository;
         this.productRepository = productRepository;
         this.shopRepository = shopRepository;
+        this.productService = productService;
     }
 
     @GetMapping("/home")
@@ -89,6 +93,7 @@ public class MerchantShopController {
     public String shopDashboard(@PathVariable Long shopId, Authentication authentication, Model model) {
         Shop shop = findOwnedShop(shopId, authentication);
         model.addAttribute("shop", shop);
+        model.addAttribute("underStockThresholdProducts", productService.getLowStockProductsByShopId(shopId));
         return "shop-dashboard";
     }
 
