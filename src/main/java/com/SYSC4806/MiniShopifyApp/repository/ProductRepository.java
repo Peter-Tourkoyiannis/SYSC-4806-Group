@@ -21,4 +21,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Page<Product> findByShop_IdAndNameContainingIgnoreCase(Long shopId, String name, Pageable pageable);
 
+    Page<Product> findByShop_IdAndNameContainingIgnoreCaseAndInventoryGreaterThan(Long shopId, String name, int inventory, Pageable pageable);
+
 }
