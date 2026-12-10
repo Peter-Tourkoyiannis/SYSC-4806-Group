@@ -192,8 +192,10 @@ public class CartControllerTest {
         product.setInventory(0);
 
         when(productRepository.findById(2L)).thenReturn(Optional.of(product));
-            mockMvc.perform(post("/cart/add").param("productId", "2").param("quantity", "1")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/cart")).andExpect(flash().attribute("error", "Not enough stock"));
-            assertTrue(cart.getItems().isEmpty());
+
+        mockMvc.perform(post("/cart/add").principal(authentication).param("productId", "2").param("quantity", "1")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/cart")).andExpect(flash().attribute("error", "Not enough stock"));
+
+        verify(cartService, never()).add(anyString(), anyLong(), anyInt());
         verify(productRepository).findById(2L);
 
     }
