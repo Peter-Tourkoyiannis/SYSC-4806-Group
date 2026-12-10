@@ -1,34 +1,40 @@
 package com.SYSC4806.MiniShopifyApp.controller;
 
-import com.SYSC4806.MiniShopifyApp.cart.Cart;
+import com.SYSC4806.MiniShopifyApp.service.CartService;
 import com.SYSC4806.MiniShopifyApp.model.Product;
 import com.SYSC4806.MiniShopifyApp.repository.ProductRepository;
+
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.ui.Model;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.Set;
 import java.util.HashSet;
 
 @Controller
 public class CartController {
 
-    private final Cart cart;
+    private final CartService cartService;
     private final ProductRepository productRepository;
 
-    public CartController(Cart cart,
+    public CartController(CartService cartService,
                           ProductRepository productRepository) {
-        this.cart = cart;
+        this.cartService = cartService;
         this.productRepository = productRepository;
     }
 
     @GetMapping("/cart")
-    public String viewCart(Model model) {
+    public String viewCart(Model model,
+                           Authentication authentication) {
 
-        Map<Long, Integer> items = cart.getItems();
+        String username = authentication.getName();
+
+        Map<Long, Integer> items = cartService.getItems(username);
 
         List<Product> products =
                 productRepository.findAllById(items.keySet());
@@ -43,7 +49,7 @@ public class CartController {
         // Remove products that no longer exist
         for (Long productId : items.keySet()) {
             if (!existingIds.contains(productId)) {
-                cart.remove(productId);
+                cartService.remove(username, productId);
 
                 model.addAttribute("warning",
                         "Some products are no longer available and have been removed.");
@@ -51,18 +57,20 @@ public class CartController {
         }
 
         // Retrieve the updated cart contents
-        items = cart.getItems();
+        items = cartService.getItems(username);
 
         double total = 0;
 
         for (Product product : products) {
-            total += product.getPrice() * items.get(product.getId());
+            total += product.getPrice()
+                    * items.getOrDefault(product.getId(), 0);
         }
 
         model.addAttribute("products", products);
         model.addAttribute("quantities", items);
         model.addAttribute("total", total);
-        model.addAttribute("cartItemCount", cart.getItemCount());
+        model.addAttribute("cartItemCount",
+                cartService.getItemCount(username));
 
         return "cart";
     }
@@ -71,30 +79,38 @@ public class CartController {
     public String addToCart(
             @RequestParam("productId") Long productId,
             @RequestParam("quantity") int quantity,
-            RedirectAttributes redirectAttributes) {
+            RedirectAttributes redirectAttributes,
+            Authentication authentication) {
 
-        Optional<Product> result = productRepository.findById(productId);
+        String username = authentication.getName();
+
+        Optional<Product> result =
+                productRepository.findById(productId);
 
         if (result.isEmpty()) {
-            redirectAttributes.addFlashAttribute("error", "Product not found");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Product not found");
             return "redirect:/cart";
         }
 
         Product product = result.get();
 
         if (quantity <= 0) {
-            redirectAttributes.addFlashAttribute("error", "Invalid quantity");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Invalid quantity");
             return "redirect:/cart";
         }
 
-        int currentQuantity = cart.getItems().getOrDefault(productId, 0);
+        int currentQuantity = cartService.getItems(username)
+                .getOrDefault(productId, 0);
 
         if (quantity > product.getInventory() - currentQuantity) {
-            redirectAttributes.addFlashAttribute("error", "Not enough stock");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Not enough stock");
             return "redirect:/cart";
         }
 
-        cart.add(productId, quantity);
+        cartService.add(username, productId, quantity);
 
         return "redirect:/cart";
     }
@@ -103,42 +119,53 @@ public class CartController {
     public String updateCart(
             @RequestParam("productId") Long productId,
             @RequestParam("quantity") int quantity,
-            RedirectAttributes redirectAttributes) {
+            RedirectAttributes redirectAttributes,
+            Authentication authentication) {
 
-        Optional<Product> result = productRepository.findById(productId);
+        String username = authentication.getName();
+
+        Optional<Product> result =
+                productRepository.findById(productId);
 
         if (result.isEmpty()) {
-            redirectAttributes.addFlashAttribute("error", "Product not found");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Product not found");
             return "redirect:/cart";
         }
 
         Product product = result.get();
 
-        if (!cart.getItems().containsKey(productId)) {
-            redirectAttributes.addFlashAttribute("error", "Product is not in the cart");
+        if (!cartService.getItems(username).containsKey(productId)) {
+            redirectAttributes.addFlashAttribute(
+                    "error", "Product is not in the cart");
             return "redirect:/cart";
         }
 
         if (quantity <= 0) {
-            redirectAttributes.addFlashAttribute("error", "Invalid quantity");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Invalid quantity");
             return "redirect:/cart";
         }
 
         if (quantity > product.getInventory()) {
-            redirectAttributes.addFlashAttribute("error", "Not enough stock");
+            redirectAttributes.addFlashAttribute(
+                    "error", "Not enough stock");
             return "redirect:/cart";
         }
 
-        cart.update(productId, quantity);
+        cartService.update(username, productId, quantity);
 
         return "redirect:/cart";
     }
 
     @PostMapping("/cart/remove")
     public String removeFromCart(
-            @RequestParam("productId") Long productId) {
+            @RequestParam("productId") Long productId,
+            Authentication authentication) {
 
-        cart.remove(productId);
+        String username = authentication.getName();
+
+        cartService.remove(username, productId);
 
         return "redirect:/cart";
     }
