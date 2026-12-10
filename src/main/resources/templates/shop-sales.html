@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Shop Sales | Mini-Shopify</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+<body>
+<div th:replace="~{fragments/layout :: navbar}"></div>
+<main class="container mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Sales for <span th:text="${shop.name}">Shop</span></h1>
+        <a th:href="@{/merchant/shops/{id}/dashboard(id=${shop.id})}" class="btn btn-outline-primary">Back to dashboard</a>
+    </div>
+    <div class="row g-3 mb-4">
+        <div class="col-md-6"><div class="card p-3"><h5>Total sales</h5><h3>$<span th:text="${#numbers.formatDecimal(totalSales, 1, 2)}">0.00</span></h3></div></div>
+        <div class="col-md-6"><div class="card p-3"><h5>Units sold</h5><h3 th:text="${totalUnits}">0</h3></div></div>
+    </div>
+    <p class="alert alert-info" th:if="${#lists.isEmpty(sales)}">No sales have been recorded for this shop yet.</p>
+    <div class="table-responsive" th:unless="${#lists.isEmpty(sales)}">
+        <table class="table table-striped align-middle">
+            <thead><tr><th>Order ID</th><th>Date</th><th>Product</th><th>Quantity</th><th>Unit price at purchase</th><th>Revenue</th></tr></thead>
+            <tbody>
+                <tr th:each="item : ${sales}">
+                    <td th:text="${item.order.id}">1</td>
+                    <td th:text="${#temporals.format(item.order.createdAt, 'yyyy-MM-dd HH:mm')}">Date</td>
+                    <td th:text="${item.product.name}">Product</td>
+                    <td th:text="${item.quantity}">1</td>
+                    <td>$<span th:text="${#numbers.formatDecimal(item.price, 1, 2)}">0.00</span></td>
+                    <td>$<span th:text="${#numbers.formatDecimal(item.price * item.quantity, 1, 2)}">0.00</span></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

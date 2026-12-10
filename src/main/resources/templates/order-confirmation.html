@@ -20,6 +20,8 @@
         <p>Order ID: <span th:text="${order.id}"></span></p>
         <p>Total: $<span th:text="${order.total}"></span></p>
         </div>
+        <a th:href="@{/orders/{id}/detail(id=${order.id})}" class="btn btn-outline-primary w-100">View order details</a>
+        <a th:href="@{/orders}" class="btn btn-outline-secondary w-100 mt-2">My Orders</a>
         <a href="/shops" class="btn btn-primary w-100 mt-3">
             Continue Shopping
         </a>
