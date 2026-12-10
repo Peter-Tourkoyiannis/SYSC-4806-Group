@@ -51,12 +51,27 @@ public class ShopController {
     }
 
     @GetMapping("/shops/{id}")
-    public String storefront(@PathVariable Long id, Model model) {
+    public String storefront(@PathVariable Long id,
+                             @RequestParam(defaultValue = "") String q,
+                             @RequestParam(defaultValue = "0") int page,
+                             @RequestParam(defaultValue = "name-asc") String sort,
+                             Model model) {
         Shop shop = shopRepository.findById(id).orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Shop not found"));
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shop not found"));
+
+        Sort order = switch (sort) {
+            case "name-desc" -> Sort.by("name").descending();
+            case "price-asc" -> Sort.by("price").ascending();
+            case "price-desc" -> Sort.by("price").descending();
+            default -> Sort.by("name").ascending();
+        };
+        Page<Product> products = productRepository.findByShop_IdAndNameContainingIgnoreCase(
+                id, q.trim(), PageRequest.of(Math.max(page, 0), 9, order));
 
         model.addAttribute("shop", shop);
+        model.addAttribute("products", products);
+        model.addAttribute("q", q.trim());
+        model.addAttribute("sort", sort);
         return "storefront";
     }
 

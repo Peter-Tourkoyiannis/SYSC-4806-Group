@@ -1,34 +1,45 @@
 <!doctype html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport"
-          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+        content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
 </head>
+
 <body>
 
-<nav th:fragment="navbar" class="navbar navbar-expand bg-body-tertiary border-bottom mb-4">
-    <div class="container">
-        <a class="navbar-brand fw-semibold" th:href="@{/}">
-            Mini-Shopify
-        </a>
-        <div class="navbar-nav">
-            <a class="nav-link" th:href="@{/shops}">Shops</a>
-            <a class="nav-link" th:if="${currentUsername != null}" th:href="@{/orders}">My Orders</a>
-            <a class="nav-link" th:href="@{/merchant/shops/new}">Sell</a>
-            <a class="nav-link" th:href="@{/cart}">
-                Cart (<span th:text="${cartItemCount ?: 0}">0</span>)
+    <nav th:fragment="navbar" class="navbar navbar-expand bg-body-tertiary border-bottom mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-semibold" th:href="@{/}">
+                Mini-Shopify
             </a>
-            <span class="navbar-text" th:if="${currentUsername != null}" th:text="${currentUsername}">User</span>
-            <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/login}">Login</a>
-            <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/register}">Register</a>
-            <form th:if="${currentUsername != null}" th:action="@{/logout}" method="post">
-                <button type="submit" class="btn btn-link nav-link">Logout</button>
-            </form>
+            <div class="navbar-nav">
+                <th:block th:if="${currentUsername != null}">
+                    <a class="nav-link" th:href="@{/shops}">Shops</a>
+                    <a class="nav-link" th:href="@{/orders}">My Orders</a>
+                    <a class="nav-link" th:href="@{/merchant/shops/new}">Sell</a>
+                    <a class="nav-link" th:href="@{/cart}">
+                        Cart (<span th:text="${cartItemCount ?: 0}">0</span>)
+                    </a>
+                </th:block>
+                <details th:if="${currentUsername != null}" class="dropdown position-relative ms-4">
+                    <summary class="nav-link dropdown-toggle list-unstyled" th:text="${currentUsername}">User</summary>
+                    <ul class="dropdown-menu dropdown-menu-end show end-0">
+                        <li>
+                            <form th:action="@{/logout}" method="post">
+                                <button type="submit" class="dropdown-item">Logout</button>
+                            </form>
+                        </li>
+                    </ul>
+                </details>
+                <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/login}">Login</a>
+                <a class="nav-link" th:if="${currentUsername == null}" th:href="@{/register}">Register</a>
+            </div>
         </div>
-    </div>
-</nav>
+    </nav>
 
 </body>
+
 </html>

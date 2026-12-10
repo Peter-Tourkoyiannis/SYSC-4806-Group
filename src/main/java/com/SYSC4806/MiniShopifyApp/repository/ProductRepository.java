@@ -1,4 +1,6 @@
 package com.SYSC4806.MiniShopifyApp.repository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.SYSC4806.MiniShopifyApp.model.Product;
@@ -11,4 +13,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByShop_IdAndNameIgnoreCaseAndIdNot(Long shopId, String name, Long id);
 
     List<Product> findByShop_Id(Long shopId);
+
+    Page<Product> findByShop_IdAndNameContainingIgnoreCase(Long shopId, String name, Pageable pageable);
 }
